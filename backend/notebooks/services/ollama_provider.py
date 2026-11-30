@@ -1,11 +1,3 @@
-"""Local generative provider backed by an Ollama server.
-
-Fulfills the AIProvider contract used by generate.py (`generate_json`,
-`summarize`, `name`) but runs a small instruct model locally instead of calling
-a cloud API. Deliberately has NO Django or relative imports at module level so
-the parsing logic can be unit-tested in isolation; configuration is injected by
-the factory in ai_provider.py.
-"""
 from __future__ import annotations
 
 import json
@@ -14,7 +6,7 @@ import urllib.request
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL = "llama3.2:3b"
-DEFAULT_TIMEOUT = 120  # seconds; local generation is slow on modest hardware
+DEFAULT_TIMEOUT = 120
 
 _JSON_SYSTEM = (
     "You are a study-content generator. Respond with ONLY valid JSON matching "
@@ -23,19 +15,10 @@ _JSON_SYSTEM = (
 
 
 class OllamaError(RuntimeError):
-    """Local model unreachable, timed out, or returned unusable output.
-
-    generate.py treats any provider exception as a signal to fall back to the
-    extractive ML pipeline, so this stays cloud-free.
-    """
+    pass
 
 
 def extract_json(text: str) -> dict:
-    """Recover a JSON object from model output, tolerating minor wrapping.
-
-    Tries a direct parse, strips code fences, then falls back to the first
-    balanced ``{...}`` span. Raises ValueError if nothing usable is found.
-    """
     text = (text or "").strip()
     if not text:
         raise ValueError("empty model response")
@@ -52,7 +35,6 @@ def extract_json(text: str) -> dict:
 
 
 def _first_json_object(text: str) -> dict:
-    """Return the first balanced ``{...}`` object in text, respecting strings."""
     start = text.find("{")
     if start == -1:
         raise ValueError("no JSON object in model response")
@@ -78,8 +60,6 @@ def _first_json_object(text: str) -> dict:
 
 
 class OllamaProvider:
-    """AIProvider (duck-typed) that calls a local Ollama server over HTTP."""
-
     def __init__(self, base_url: str | None = None, model: str | None = None,
                  timeout: int | None = None):
         self.base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
@@ -91,7 +71,6 @@ class OllamaProvider:
         return "ollama"
 
     def _post(self, path: str, payload: dict) -> dict:
-        """POST JSON to the Ollama server; raise OllamaError on any failure."""
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             f"{self.base_url}{path}", data=data,
@@ -99,7 +78,7 @@ class OllamaProvider:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
-        except Exception as exc:  # transport, timeout, or decode error
+        except Exception as exc:
             raise OllamaError(
                 f"Ollama request to {path} failed ({exc}). Is `ollama serve` "
                 f"running and `{self.model}` pulled?"
@@ -111,8 +90,6 @@ class OllamaProvider:
             "prompt": prompt,
             "system": system,
             "stream": False,
-            # Keep the model resident between chunk calls; reloading a 2GB model
-            # per call would dominate generation time.
             "keep_alive": "10m",
             "options": {"temperature": 0.4},
         }
@@ -122,12 +99,11 @@ class OllamaProvider:
         return (result.get("response") or "").strip()
 
     def generate_json(self, prompt: str) -> dict:
-        """Generate a JSON object, with one stricter retry before giving up."""
         text = self._generate(prompt, system=_JSON_SYSTEM, json_mode=True)
         try:
             return extract_json(text)
         except ValueError:
-            pass  # fall through to a stricter retry
+            pass
         strict = prompt + "\n\nReturn ONLY the JSON object and nothing else."
         text = self._generate(strict, system=_JSON_SYSTEM, json_mode=True)
         try:

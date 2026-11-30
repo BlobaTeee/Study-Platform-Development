@@ -1,4 +1,3 @@
-"""Units after a number are written as their symbols."""
 import random
 
 import pytest
@@ -26,11 +25,11 @@ def test_spelled_units_become_symbols(text, expected):
 
 
 @pytest.mark.parametrize('text', [
-    'định luật 2 Newton',          # Newton's second law, not 2 N
-    'ngày 5 Jun 2024',             # a month
-    'dùng 2 ampe kế',              # two ammeters
-    'học 2 giờ mỗi ngày',          # time alone is not a measurement
-    'rộng 50 héc-ta',              # hectares
+    'định luật 2 Newton',
+    'ngày 5 Jun 2024',
+    'dùng 2 ampe kế',
+    'học 2 giờ mỗi ngày',
+    'rộng 50 héc-ta',
     'the joule is the unit of energy',
     'đơn vị của áp suất là pascal',
     '12 V and 3 m/s',

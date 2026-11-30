@@ -1,8 +1,3 @@
-"""Local study content when Gemini quota is unavailable.
-
-Uses ML pipeline (spaCy + scikit-learn) when available, with simple
-chunk-based generation as a last resort.
-"""
 import re
 from flashcards.models import Flashcard
 from quizzes.models import Quiz, Question
@@ -75,7 +70,6 @@ def generate_quiz_fallback_multi(sources, user, question_count: int) -> Quiz:
     label = sources[0].title if len(sources) == 1 else f'{len(sources)} documents'
     combined = _Combined(label, _combined_text(sources))
     quiz = generate_quiz_fallback(combined, user, question_count)
-    # The stand-in has no id; the quiz is linked to the documents it stood for.
     quiz.sources.set([s.id for s in sources])
     return quiz
 

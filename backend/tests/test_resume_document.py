@@ -1,11 +1,3 @@
-"""Ôn thẻ một tài liệu: thẻ đã nhớ thì không làm lại.
-
-Ten cards, four remembered, the student leaves and comes back: the six not
-yet done are what is left, not all ten. A card answered wrong comes back to
-be studied again, as before. Generating still replaces the deck with ten
-new cards (test_decks_api); this only changes what studying a document
-offers.
-"""
 from datetime import timedelta
 
 import pytest
@@ -37,7 +29,6 @@ def _grade(user, cards, result):
 
 
 def _days_pass(cards):
-    """Move the cards' schedules into the past, as if days had gone by."""
     yesterday = timezone.localdate() - timedelta(days=1)
     CardReview.objects.filter(flashcard__in=cards).update(next_review_date=yesterday)
 
@@ -50,7 +41,7 @@ def _queue(client, source=None):
 def test_cards_already_remembered_are_not_done_again(client, user, deck):
     source, cards = deck
     _grade(user, cards[:4], 'good')
-    _days_pass(cards[:4])        # even once they would be due again
+    _days_pass(cards[:4])
 
     assert _queue(client, source) == {c.id for c in cards[4:]}
 

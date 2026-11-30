@@ -1,5 +1,3 @@
-"""The browser tells the API its zone once; the API refuses zones it can't
-resolve, because a bad one would silently mis-time every reminder."""
 import pytest
 
 pytestmark = pytest.mark.django_db

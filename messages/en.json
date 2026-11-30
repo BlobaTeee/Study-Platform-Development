@@ -624,6 +624,7 @@
     "status_new": "Not done",
     "status_started": "In progress",
     "status_mastered": "Mastered",
+    "status_done": "Done",
     "status_revisit": "Redo later",
     "dueAgain": "Due again",
     "renameSet": "Rename set",

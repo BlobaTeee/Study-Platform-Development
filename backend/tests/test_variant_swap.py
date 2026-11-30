@@ -1,9 +1,3 @@
-"""A card graded Hard is rewritten so the student cannot answer from memory
-of the wording. The rewrite takes model calls (seconds each), so it must not
-hold up the due-cards fetch that the home page and study page wait on: the
-fetch answers with the cards as they are, and the rewrite lands for the next
-fetch.
-"""
 import threading
 
 import pytest
@@ -12,14 +6,10 @@ from flashcards.models import Flashcard
 from study_sessions import views
 from tests.test_daily_budget_api import DUE, _ids, _owe
 
-# The rewrite runs on another thread with its own connection, so the rows it
-# reads have to be committed.
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
 class SlowProvider:
-    """Answers only once released, like a model that takes its time."""
-
     def __init__(self):
         self.release = threading.Event()
 
@@ -46,7 +36,7 @@ def provider(monkeypatch):
 def test_the_fetch_does_not_wait_for_the_rewrite(client, settings, flagged, provider):
     settings.CARD_VARIANTS_IN_BACKGROUND = True
 
-    res = client.get(DUE)                     # the provider is still holding its answer
+    res = client.get(DUE)
 
     assert res.status_code == 200
     assert _ids(res) == [flagged.id]
@@ -72,7 +62,7 @@ def test_one_rewrite_at_a_time_per_student(client, settings, flagged, provider):
     settings.CARD_VARIANTS_IN_BACKGROUND = True
 
     client.get(DUE)
-    client.get(DUE)                           # a second fetch while the first rewrite runs
+    client.get(DUE)
     provider.release.set()
     views.wait_for_variants()
 

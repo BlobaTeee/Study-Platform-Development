@@ -1,10 +1,3 @@
-"""Live study: a round of questions a shared notebook answers together.
-
-One question at a time, everyone at once; after each, the group sees the
-answer and how it split, and someone moves on. The server's clock decides
-what counts as late, and the right answer stays on the server until the
-reveal, so nothing in the payload gives it away.
-"""
 from datetime import timedelta
 
 import pytest
@@ -59,8 +52,6 @@ def _age_question(room_id, seconds):
     s.save(update_fields=['question_started_at'])
 
 
-# ---- opening and joining -------------------------------------------------------
-
 def test_a_member_opens_a_room_and_is_its_host(client, user, shared_notebook):
     _questions(user, shared_notebook)
     res = _open(client, shared_notebook, question_count=5, seconds=30)
@@ -83,7 +74,7 @@ def test_opening_again_joins_the_room_that_is_open(client, other_client, user, o
 
 
 def test_a_stranger_can_neither_open_nor_join(client, other_client, user, notebook):
-    _questions(user, notebook)                      # not shared: other_user is no member
+    _questions(user, notebook)
     assert _open(other_client, notebook).status_code in (403, 404)
     room = _room(client, notebook)
     assert other_client.post(f'{ROOMS}{room["id"]}/join/').status_code in (403, 404)
@@ -91,7 +82,7 @@ def test_a_stranger_can_neither_open_nor_join(client, other_client, user, notebo
 
 
 def test_a_notebook_without_usable_questions_cannot_open_a_room(client, user, shared_notebook):
-    _questions(user, shared_notebook, kind='short_answer')    # typed answers need the AI grader
+    _questions(user, shared_notebook, kind='short_answer')
     res = _open(client, shared_notebook)
     assert res.status_code == 400 and res.json()['no_questions'] is True
 
@@ -141,8 +132,6 @@ def test_a_room_left_idle_for_hours_closes_itself(client, user, shared_notebook)
     assert again['id'] != room['id']
     assert LiveSession.objects.get(pk=room['id']).status == 'finished'
 
-
-# ---- playing -------------------------------------------------------------------
 
 def test_only_the_host_starts(client, other_client, user, shared_notebook):
     _questions(user, shared_notebook)
@@ -222,7 +211,6 @@ def _vote(c, room, index=0):
 
 
 def _third(shared_notebook):
-    """A third member, for the cases where "more than half" is not "everyone"."""
     from django.contrib.auth import get_user_model
     from rest_framework.test import APIClient
     from notebooks.models import NotebookMember
@@ -272,11 +260,11 @@ def test_after_30_seconds_more_than_half_is_enough(client, other_client, user, s
 
     _vote(client, room)
     early = _vote(other_client, room).json()
-    assert early['status'] == 'reveal' and early['next_votes'] == 2     # 2 of 3, but too soon
+    assert early['status'] == 'reveal' and early['next_votes'] == 2
     assert 0 < early['majority_in_ms'] <= 30_000
 
     _age_reveal(room['id'], 31)
-    moved = _vote(client, room).json()          # a client asks again once the 30 s are up
+    moved = _vote(client, room).json()
     assert moved['status'] == 'question' and moved['index'] == 1
 
 
@@ -286,7 +274,7 @@ def test_half_is_not_more_than_half(client, other_client, user, shared_notebook)
     _answer(client, room, 'a')
     _answer(other_client, room, 'a')
     _age_reveal(room['id'], 60)
-    assert _vote(client, room).json()['status'] == 'reveal'           # 1 of 2
+    assert _vote(client, room).json()['status'] == 'reveal'
 
 
 def test_someone_leaving_can_complete_the_vote(client, other_client, user, shared_notebook):
@@ -327,7 +315,7 @@ def test_the_end_ranks_by_score_then_time_and_lists_my_misses(client, other_clie
     _questions(user, shared_notebook, n=2)
     room = _started(client, other_client, shared_notebook, count=2)
     for i in range(2):
-        _answer(client, room, 'a', index=i)                       # host: both right
+        _answer(client, room, 'a', index=i)
         _answer(other_client, room, 'b' if i == 0 else 'a', index=i)
         _vote(client, room, index=i)
         _vote(other_client, room, index=i)

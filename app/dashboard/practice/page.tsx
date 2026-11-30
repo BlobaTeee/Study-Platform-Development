@@ -128,7 +128,8 @@ function PracticeList() {
                     meta={row.from === 'document'
                       ? t('documentSetMeta', { notebook: row.next.notebook_title, count: row.problems.length, done: row.done })
                       : t('setMeta', { count: row.problems.length, done: row.done })}
-                    status={all ? t('status_mastered') : row.due ? t('dueAgain') : row.started ? t('status_started') : t('status_new')}
+                    status={all ? t(row.mastered === row.problems.length ? 'status_mastered' : 'status_done')
+                      : row.due ? t('dueAgain') : row.started ? t('status_started') : t('status_new')}
                     tone={all ? 'done' : row.due ? 'due' : 'plain'}
                     action={(
                       <span className="flex shrink-0 items-center">

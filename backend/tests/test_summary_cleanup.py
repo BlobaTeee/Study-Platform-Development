@@ -1,9 +1,3 @@
-"""A document overview starts with the document, not with the model talking.
-
-Two of the four stored overviews began "Here is a summary of the study in 2-3
-sentences:" — the model's preamble, shown to the student as if it were part
-of the overview.
-"""
 import pytest
 
 from notebooks.models import Source
@@ -41,8 +35,6 @@ def test_a_preamble_with_nothing_after_it_is_kept_rather_than_blanked():
 
 @pytest.mark.django_db
 def test_stored_overviews_are_served_clean(client, notebook):
-    # Rows written before the fix are cleaned on the way out, without
-    # rewriting what is stored.
     source = notebook.sources.first()
     Source.objects.filter(pk=source.pk).update(
         gemini_summary='Here is a 3-sentence study overview: Cells divide.')

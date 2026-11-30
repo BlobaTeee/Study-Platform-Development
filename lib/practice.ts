@@ -83,6 +83,8 @@ export function toRedo(problems: { status: string; due: boolean }[]): number {
 
 type Listed = {
   id: number; status: string; due: boolean; attempted: boolean
+  // Solved in this round, first try or after a miss (the server's word; an older list lacks it).
+  solved?: boolean
   notebook_id: number | null; notebook_title: string; origin: 'document' | 'own'
 }
 export type PracticeFilter = 'all' | 'own' | number
@@ -102,7 +104,9 @@ type InSet = Listed & { set_key?: string; set_title?: string; source_id?: number
 export type PracticeRow<T> =
   | { kind: 'one'; problem: T }
   | {
-      kind: 'set'; key: string; title: string; problems: T[]; next: T; done: number; due: boolean; started: boolean
+      // done: solved this round, first try or not; mastered: solved first try.
+      kind: 'set'; key: string; title: string; problems: T[]; next: T; done: number; mastered: number
+      due: boolean; started: boolean
       // 'file': picked together from a photo or file (a set, renamable);
       // 'document': written from one document of a notebook.
       from: 'file' | 'document'
@@ -139,12 +143,13 @@ export function practiceRows<T extends InSet>(ordered: T[]): PracticeRow<T>[] {
     placed.add(key)
     const problems = [...set].sort((a, b) => a.id - b.id)
     const open = (q: T) => q.status === 'new' || (q.status === 'revisit' && q.due)
-    const done = problems.filter((q) => q.status === 'mastered').length
+    const mastered = problems.filter((q) => q.status === 'mastered').length
+    const done = problems.filter((q) => q.status === 'mastered' || q.solved).length
     const fromFile = Boolean(p.set_key)
     rows.push({
       kind: 'set', key, title: (fromFile ? p.set_title : p.source_title) ?? '', problems,
       from: fromFile ? 'file' : 'document',
-      next: problems.find(open) ?? problems[0], done,
+      next: problems.find(open) ?? problems[0], done, mastered,
       due: problems.some((q) => q.status === 'revisit' && q.due),
       started: done > 0 || problems.some((q) => q.attempted || q.status === 'revisit'),
     })

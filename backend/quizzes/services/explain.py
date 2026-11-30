@@ -1,10 +1,3 @@
-"""Why a wrong answer was wrong, in the student's own material's words.
-
-Two or three sentences: what the passage actually says, why the chosen
-option does not fit it, in the language of the passage. No passage (an old
-question) → the model is told so and asked to stay general rather than
-invent a citation.
-"""
 import logging
 
 from django.utils.translation import gettext as _
@@ -23,8 +16,6 @@ class ExplainUnavailable(Exception):
 
 
 def explain_miss(row) -> str:
-    """`row` is a MockTestQuestion answered wrong. Returns the explanation
-    and stores it on the row; a stored one is returned as is."""
     if row.ai_explanation:
         return row.ai_explanation
 

@@ -1,4 +1,3 @@
-"""The API answers in the language the browser is showing."""
 import pytest
 from rest_framework.test import APIClient
 
@@ -33,7 +32,7 @@ def test_the_same_request_in_english(user):
 
 def test_no_header_means_vietnamese(client, user, settings):
     from studyplatform import settings as real_settings
-    settings.LANGUAGE_CODE = real_settings.LANGUAGE_CODE   # undo conftest's English
+    settings.LANGUAGE_CODE = real_settings.LANGUAGE_CODE
     res = _blank_typed_answer(client, user)
     assert res.json()['detail'] == 'Hãy gõ câu trả lời trước.'
 
@@ -53,11 +52,7 @@ def test_profile_language_accepts_only_the_supported_ones(client, user):
 
 
 def test_no_translation_is_left_fuzzy():
-    # makemessages guesses a translation for a new msgid that resembles an
-    # old one and marks it fuzzy; compilemessages then skips it, so the
-    # message silently ships in English — or, worse, the guess is wrong and
-    # gets copied as if it were right. The header entry is fuzzy by design.
     from pathlib import Path
     po = Path(__file__).resolve().parents[1] / 'locale' / 'vi' / 'LC_MESSAGES' / 'django.po'
-    body = po.read_text().split('msgid ""', 1)[1]          # everything after the header
+    body = po.read_text().split('msgid ""', 1)[1]
     assert '#, fuzzy' not in body, 'run makemessages, fix the fuzzy entries by hand, remove the flag'

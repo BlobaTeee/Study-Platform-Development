@@ -1,9 +1,3 @@
-"""Phần của hôm nay: hàng đợi chỉ đưa ra lượng học được trong một ngày.
-
-Nghỉ hai tuần là có hàng trăm thẻ đến hạn; hiện một con số như vậy là lúc
-người học bỏ cuộc. Nên mỗi ngày có một phần, phần còn lại vẫn đến hạn và đứng
-đầu hàng ngày mai, và thẻ mới chờ trong lúc còn nợ.
-"""
 from datetime import timedelta
 
 import pytest
@@ -36,7 +30,6 @@ def _cards(user, notebook, n, prefix='Q'):
 
 
 def _owe(user, card, days_overdue=1, result='good'):
-    """Mark a card as reviewed long ago and due `days_overdue` days back."""
     review = CardReview.objects.create(user=user, flashcard=card, result=result)
     when = timezone.now() - timedelta(days=days_overdue + 5)
     CardReview.objects.filter(pk=review.pk).update(
@@ -55,8 +48,6 @@ def _record(client, card, result='good'):
     assert res.status_code == 201, res.json()
 
 
-# ---- 1. chỉ phần của hôm nay ---------------------------------------------------------
-
 def test_the_queue_holds_only_todays_share(client, user, notebook):
     owed = _cards(user, notebook, 6)
     for i, card in enumerate(owed):
@@ -64,7 +55,6 @@ def test_the_queue_holds_only_todays_share(client, user, notebook):
 
     ids = _ids(client.get(DUE))
 
-    # Three a day, most overdue first.
     assert ids == [owed[5].id, owed[4].id, owed[3].id]
 
 
@@ -77,7 +67,6 @@ def test_reviews_done_today_shrink_what_is_left(client, user, notebook):
     _record(client, Flashcard.objects.get(id=first[0]))
     _record(client, Flashcard.objects.get(id=first[1]))
 
-    # Reopening the page does not hand out a fresh three.
     assert len(_ids(client.get(DUE))) == 1
 
 
@@ -90,8 +79,6 @@ def test_a_finished_day_shows_nothing_even_with_debt_left(client, user, notebook
 
     assert _ids(client.get(DUE)) == []
 
-
-# ---- 2. thẻ mới chờ khi còn nợ -------------------------------------------------------
 
 def test_new_cards_wait_while_debt_exceeds_the_day(client, user, notebook):
     owed = _cards(user, notebook, 5, prefix='owed')
@@ -111,7 +98,6 @@ def test_new_cards_come_when_today_can_clear_the_debt(client, user, notebook):
 
     ids = _ids(client.get(DUE))
 
-    # One owed card, then the day's two new ones.
     assert ids == [owed[0].id, fresh[0].id, fresh[1].id]
 
 
@@ -124,18 +110,12 @@ def test_new_cards_learned_today_use_up_the_new_allowance(client, user, notebook
     assert len([i for i in ids if i in {c.id for c in fresh}]) == 1
 
 
-# ---- học theo một tài liệu -----------------------------------------------------------
-
 def test_studying_one_document_draws_from_that_document(client, user, notebook):
-    # Lọc ở server trước khi chia phần, nếu không phần của hôm nay có thể toàn
-    # thẻ của môn khác và notebook này sẽ báo "đã xong" dù vẫn còn thẻ đến hạn.
     other = Notebook.objects.create(user=user, title='History')
     make_source(other, 'Wars')
     elsewhere = _cards(user, other, 5, prefix='elsewhere')
     for card in elsewhere:
-        _owe(user, card, days_overdue=30)          # older debt, would win globally
-    # Answered wrong: a remembered card is done when studying a document
-    # (test_resume_document), a forgotten one comes back.
+        _owe(user, card, days_overdue=30)
     here = _cards(user, notebook, 2, prefix='here')
     for card in here:
         _owe(user, card, days_overdue=1, result='hard')
@@ -156,17 +136,14 @@ def test_one_document_still_respects_the_days_allowance(client, user, notebook):
 
 
 def test_a_document_just_generated_can_be_studied_after_the_days_new_cards(client, user, notebook):
-    # The day's new cards were spent elsewhere; then the student makes a deck
-    # for this document and opens it. They chose it: all of it is offered.
     other = Notebook.objects.create(user=user, title='History')
     make_source(other, 'Wars')
     for card in _cards(user, other, 2, prefix='earlier'):
-        _record(client, card)                       # today's two new cards
+        _record(client, card)
     fresh = _cards(user, notebook, 5, prefix='fresh')
     source_ids = ','.join(str(s.id) for s in notebook.sources.all())
 
     assert set(_ids(client.get(DUE, {'source': source_ids}))) == {c.id for c in fresh}
-    # The home queue still keeps to the day's share of new cards.
     assert not set(_ids(client.get(DUE))) & {c.id for c in fresh}
 
 
@@ -174,14 +151,12 @@ def test_a_backlog_elsewhere_does_not_hold_back_a_documents_new_cards(client, us
     other = Notebook.objects.create(user=user, title='History')
     make_source(other, 'Wars')
     for card in _cards(user, other, 5, prefix='owed'):
-        _owe(user, card)                            # more owed than today can clear
+        _owe(user, card)
     fresh = _cards(user, notebook, 3, prefix='fresh')
     source_ids = ','.join(str(s.id) for s in notebook.sources.all())
 
     assert set(_ids(client.get(DUE, {'source': source_ids}))) == {c.id for c in fresh}
 
-
-# ---- trang tổng quan -----------------------------------------------------------------
 
 def test_the_summary_tells_todays_share_and_what_waits(client, user, notebook):
     owed = _cards(user, notebook, 5, prefix='owed')
@@ -194,11 +169,8 @@ def test_the_summary_tells_todays_share_and_what_waits(client, user, notebook):
     assert due['today'] == 3
     assert due['later'] == 2
     assert due['new_paused'] is True
-    # The full counts stay, for anyone who wants the whole picture.
     assert due['due'] == 5 and due['new'] == 2
 
-
-# ---- 3. môn sắp thi đi trước ---------------------------------------------------------
 
 def _plan_test(user, notebook, days_ahead):
     from quizzes.models import PlannedTest
@@ -220,7 +192,6 @@ def test_a_notebook_with_a_test_this_week_goes_first(client, user, notebook):
 
     ids = _ids(client.get(DUE))
 
-    # Three a day: both exam cards first, then the oldest other debt.
     assert ids[:2] == [exam[0].id, exam[1].id]
     assert ids[2] in {c.id for c in older_debt}
 
@@ -279,7 +250,6 @@ def test_no_test_this_week_means_no_exam_line(client, user, notebook):
 
 
 def test_a_test_for_a_notebook_with_nothing_to_study_is_not_named(client, user, notebook):
-    # "Putting Biology first" means nothing when Biology owes no cards.
     _plan_test(user, notebook, days_ahead=2)
 
     due = client.get('/api/analytics/sessions/recommendations/').json()['due']
@@ -287,12 +257,8 @@ def test_a_test_for_a_notebook_with_nothing_to_study_is_not_named(client, user, 
     assert due['exams_first'] == []
 
 
-# ---- dashboard và hàng đợi phải nói cùng một con số ------------------------------------
-
 def test_a_members_summary_counts_the_shared_cards_the_queue_offers(
         other_client, user, shared_notebook):
-    # Thành viên học thẻ của notebook chung; nếu dashboard chỉ đếm thẻ của
-    # chính họ thì nó báo 0 trong khi trang học đưa ra 2 thẻ.
     _cards(user, shared_notebook, 2)
 
     due = other_client.get('/api/analytics/sessions/recommendations/').json()['due']
@@ -301,8 +267,6 @@ def test_a_members_summary_counts_the_shared_cards_the_queue_offers(
     assert due['today'] == len(queue) == 2
 
 
-# ---- thẻ mới của môn thi: chia đều tới ngày thi -------------------------------------
-
 def _subject(user, title, new_cards):
     nb = Notebook.objects.create(user=user, title=title)
     make_source(nb, title)
@@ -310,7 +274,6 @@ def _subject(user, title, new_cards):
 
 
 def _in_debt(user, notebook):
-    """More owed than the day's 3 reviews: ordinary new cards are paused."""
     for card in _cards(user, notebook, 5, prefix='owed'):
         _owe(user, card, days_overdue=10)
 
@@ -324,7 +287,6 @@ def test_several_tests_on_one_day_each_bring_their_new_cards(client, user, noteb
 
     ids = set(_ids(client.get(DUE)))
 
-    # In debt, yet each test's six unseen cards come two a day for three days.
     assert len(ids & {c.id for c in bio_cards}) == 2
     assert len(ids & {c.id for c in chem_cards}) == 2
 
@@ -359,7 +321,6 @@ def test_the_pace_does_not_grow_when_the_page_is_reopened(client, user, notebook
 
     ids = set(_ids(client.get(DUE)))
 
-    # Today's two are learned; the other four wait for the next two days.
     assert not ids & {c.id for c in bio_cards}
 
 
@@ -372,10 +333,8 @@ def test_the_summary_counts_and_names_every_test(client, user, notebook):
 
     due = client.get('/api/analytics/sessions/recommendations/').json()['due']
 
-    # 3 reviews, 2 Biology (6 over 3 days), 2 Chemistry (6 over 5 days, rounded up).
     assert due['today'] == 3 + 2 + 2
     assert [e['title'] for e in due['exams_first']] == ['Biology', 'Chemistry']
-    # Every new card belongs to a test: they are paced, not paused.
     assert due['new_paused'] is False
 
 

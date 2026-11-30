@@ -22,8 +22,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return value
 
     def validate_timezone(self, value):
-        # A zone that does not resolve would mis-time every reminder without
-        # any error at send time, so it is refused here instead.
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):

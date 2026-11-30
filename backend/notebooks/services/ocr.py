@@ -1,12 +1,3 @@
-"""Text for a scanned PDF, read off its page pictures by Tesseract.
-
-A scanned book has no text layer: every page is one photograph, and pypdf
-finds nothing. Tesseract (installed beside the app, like LibreOffice) reads
-each page's picture, Vietnamese and English, on this machine: no model
-request is spent, so a 373-page book does not use up a day's AI quota.
-It is slow (about a second a page per core), so callers run it in the
-background (see views.upload_pdf).
-"""
 import functools
 import io
 import logging
@@ -21,8 +12,8 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 LANGUAGES = 'vie+eng'
-PAGE_SECONDS = 90          # one page that takes longer is skipped, not waited on
-MIN_CHARS_PER_PAGE = 40    # below this a PDF counts as scanned
+PAGE_SECONDS = 90
+MIN_CHARS_PER_PAGE = 40
 
 
 def command() -> str | None:
@@ -32,7 +23,6 @@ def command() -> str | None:
 
 @functools.lru_cache(maxsize=1)
 def available() -> bool:
-    """Tesseract is installed with the languages it needs."""
     tesseract = command()
     if not tesseract:
         return False
@@ -45,12 +35,10 @@ def available() -> bool:
 
 
 def is_scanned(text: str, page_count: int) -> bool:
-    """Too little text for the pages it has: pictures of pages, not text."""
     return page_count > 0 and len(text.strip()) < MIN_CHARS_PER_PAGE * page_count
 
 
 def _page_picture(page) -> bytes | None:
-    """The biggest picture on a page: on a scanned page, the page itself."""
     try:
         pictures = list(page.images)
     except Exception:
@@ -71,7 +59,6 @@ def _read_picture(tesseract: str, picture: bytes) -> str:
         tmp.write(picture)
         path = tmp.name
     try:
-        # One thread per Tesseract: the pages already run side by side.
         env = {**os.environ, 'OMP_THREAD_LIMIT': '1'}
         run = subprocess.run([tesseract, path, 'stdout', '-l', LANGUAGES], capture_output=True,
                              text=True, timeout=PAGE_SECONDS, check=False, env=env)
@@ -83,8 +70,6 @@ def _read_picture(tesseract: str, picture: bytes) -> str:
 
 
 def read_pdf(path: str, first_pages: int | None = None) -> str:
-    """The text of a scanned PDF, page by page in order; '' when Tesseract
-    is missing. first_pages: only that many from the start (a quick look)."""
     from pypdf import PdfReader
 
     tesseract = command()
@@ -96,8 +81,6 @@ def read_pdf(path: str, first_pages: int | None = None) -> str:
     pages = list(pages)[:limit]
     workers = max(1, min(8, (os.cpu_count() or 2) - 1))
 
-    # The pictures are taken out one by one (one reader is not shared across
-    # threads); only Tesseract runs side by side.
     pictures = [_page_picture(page) for page in pages]
 
     def one(picture):

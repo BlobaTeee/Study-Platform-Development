@@ -1,4 +1,3 @@
-"""A notebook named in haste can be renamed, not only deleted."""
 import pytest
 
 from notebooks.models import Notebook

@@ -15,7 +15,7 @@
 - **Keys are named for meaning, never for the English text**: `startNow`, `notYetOpens`, `reminderSent` — not `start_now_button_text`. camelCase. One namespace per surface: `common`, `nav`, `auth`, `home`, `notebooks`, `flashcards`, `quizzes`, `tests`, `analytics`, `profile`.
 - **Plurals only through ICU** in `en.json` (`{count, plural, one {# card} other {# cards}}`); the Vietnamese message is the singular form with the number (`{count} thẻ`). Delete every hand-rolled `${n === 1 ? '' : 's'}` you touch.
 - **Every string moved gets both languages in the same task.** `tests/test_messages_parity.py` fails otherwise.
-- Vietnamese copy follows PRODUCT.md's voice: calm, plain, second person "bạn", no exclamation marks, no "Vui lòng" on buttons. Use the glossary below; do not invent a second term for something already in it.
+- Vietnamese copy is calm, plain, second person "bạn", no exclamation marks, no "Vui lòng" on buttons. Use the glossary below; do not invent a second term for something already in it.
 - Layout check: Vietnamese runs ~30% longer. After each frontend task, look at the surface at 1100px and 400px (the preview harness under `app/preview-*` is fine, deleted before commit) for truncation, wrapped buttons, overflowing chips.
 
 ### Glossary (EN → VI) — use exactly these

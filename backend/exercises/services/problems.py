@@ -1,12 +1,3 @@
-"""Writing practice problems and their hidden rubric.
-
-A problem from a document makes the student apply what the document says to
-a case it does not spell out. The rubric is written in the same request: a
-model solution, the checkpoints any correct answer must reach, and the
-mistakes a student is likely to make. Each checkpoint quotes the document;
-one whose quote is not in the text is dropped, so a rubric cannot rest on
-something the student was never given.
-"""
 import re
 import unicodedata
 
@@ -27,16 +18,8 @@ MAX_MATERIAL_CHARS = 14000
 MIN_OWN_CHARS = 15
 MAX_OWN_CHARS = 4000
 DIFFICULTY_ORDER = {'easy': 0, 'medium': 1, 'hard': 2}
-#: How the student writes the answer: "steps" for working that runs in order
-#: (a calculation, a proof, a procedure, code), "points" for separate reasons or
-#: arguments (explain, compare, justify, evaluate). Problems saved before this
-#: field existed are steps.
 ANSWER_FORMATS = ('steps', 'points')
 DEFAULT_FORMAT = 'steps'
-#: How the answer is given. "written" is free text graded by the model;
-#: the other three carry an answer key and are checked without a request.
-#: Problems written from a document, and any saved before this field, are
-#: written.
 ANSWER_KINDS = ('written', 'choice', 'true_false', 'short')
 KEYED_KINDS = ('choice', 'true_false', 'short')
 MAX_OPTIONS = 8
@@ -67,8 +50,6 @@ RUBRIC_RULES = f"""For each problem also write its rubric, which the student nev
 
 
 def material_of(source) -> str:
-    """What the problems are written from: the main ideas if the document has
-    been read, its text otherwise."""
     points = source.key_points or []
     if points:
         ideas = '\n'.join(f'- {p.get("point", "")}\n  "{(p.get("passage") or "")[:600]}"' for p in points)
@@ -81,9 +62,6 @@ def from_document(user, source) -> list[Exercise]:
     if not text.strip():
         raise PracticeUnavailable(_('This document has no text to write problems from.'))
     lang = language_of(text[:3000], source.title)
-    # Problems are written from the main ideas. A document never read for
-    # them (its reading failed at upload) is read now, once, and keeps them:
-    # its opening alone is often a table of contents (a scanned book, 2026-11-24).
     from notebooks.services.key_points import ensure_key_points
     ensure_key_points(source)
     prompt = f"""Write {PER_DOCUMENT} practice problems from this study material, in {language_name(lang)}:
@@ -128,9 +106,6 @@ Return ONLY valid JSON:
 
 
 def own_problem(user, text: str) -> Exercise:
-    """The student's own problem: checked for being solvable, then given a
-    rubric. Its checkpoints rest on general knowledge, not a document, so it
-    belongs to no notebook."""
     problem = own_rubric(text)
     return Exercise.objects.create(user=user, notebook=None, source=None, origin='own', **problem)
 
@@ -154,8 +129,6 @@ KIND_SHAPE = ('"kind": "written|choice|true_false|short", "options": [], "statem
 
 
 def own_rubric(text: str) -> dict:
-    """The prompt, difficulty and rubric for a problem the student brought,
-    without saving anything (the grader's evaluation uses this too)."""
     lang = language_of(text)
     prompt = f"""A student brought their own problem to practise on. Work in {language_name(lang)}.
 
@@ -192,30 +165,14 @@ class IncompleteProblem(Exception):
     pass
 
 
-#: Most problems picked together from one photo or file, and how many go in
-#: one request: five answer keys in one reply ran past 30 s on 2026-11-23, so three
-#: go together, each request with the long deadline. Twenty is seven requests
-#: side by side; a whole 30-question exam would be ten, which the free tier's
-#: per-minute limit turns away.
 MAX_SET = 20
 SET_PER_REQUEST = 3
-SET_PARALLEL = 3          # requests in flight at once for one set
+SET_PARALLEL = 3
 
 
 def own_set(user, texts: list[str], figures: list[list] | None = None,
             title: str = '', answers: list | None = None,
             hints: list | None = None) -> tuple[list[Exercise], list[dict]]:
-    """Several problems from one photo or file, made in as few requests as
-    possible and kept together under one set key, in the order given.
-
-    Returns the problems made and the ones skipped, each skipped one as
-    {"index", "reason"} (0-based, with what is missing when that is why).
-    When none could be made: IncompleteProblem if the model found them
-    unsolvable, PracticeUnavailable if it could not be asked. answers[i] is
-    problem i's answer as the paper prints it (common.printed_answer), or None:
-    the key then follows the paper, not the model. hints[i] is the key as
-    the model read it from a picture: it may be misread, so the model is told
-    of it but solves the problem itself."""
     import uuid
     from concurrent.futures import ThreadPoolExecutor
 
@@ -235,9 +192,6 @@ def own_set(user, texts: list[str], figures: list[list] | None = None,
         except PracticeUnavailable as exc:
             return indexes, [], str(exc)
 
-    # A few at a time: seven requests at once on the free tier came back
-    # with whole groups failed (2026-11-25). A group that fails is asked
-    # once more before it is reported.
     with ThreadPoolExecutor(max_workers=max(1, min(SET_PARALLEL, len(chunks)))) as pool:
         replies = list(pool.map(rubrics, chunks))
         failed = [n for n, (_, items, error) in enumerate(replies) if error and not items]
@@ -270,7 +224,6 @@ def own_set(user, texts: list[str], figures: list[list] | None = None,
     if not made:
         if failure:
             raise PracticeUnavailable(failure)
-        # Every problem was looked at and none can be solved as written: say why.
         raise IncompleteProblem(skipped[0]['reason'] if skipped else _('Something the problem needs is missing.'))
     key = uuid.uuid4().hex
     title = (title or '').strip()[:200]
@@ -282,10 +235,6 @@ def own_set(user, texts: list[str], figures: list[list] | None = None,
 
 
 def _with_printed_answer(item: dict, printed) -> dict:
-    """The model's answer key with the paper's own answer in its place. The
-    model solves most problems right but not all (on 2026-11-23 it marked a
-    statement true that the paper's key marks false); the paper is the
-    authority. A printed answer that does not fit the kind is left out."""
     if printed is None:
         return item
     kind = str(item.get('kind') or '').lower()
@@ -311,10 +260,6 @@ def _as_words(printed) -> str:
 
 def _set_rubrics(texts: list[str], figures: list[list] | None = None, answers: list | None = None,
                  hints: list | None = None) -> list:
-    """One request for several problems; the reply's list is in their order.
-    The figures cut from the page go along as pictures: a description such as
-    "open-chain structural formula of a carbohydrate" does not say which one,
-    and a problem that needs to know was skipped as incomplete."""
     from . import figures as cut_figures
     lang = language_of('\n'.join(texts)[:3000])
     numbered = '\n\n'.join(f'Problem {n}:\n{text}' for n, text in enumerate(texts, 1))
@@ -322,7 +267,6 @@ def _set_rubrics(texts: list[str], figures: list[list] | None = None, answers: l
     for n, cut in enumerate(figures or [], 1):
         tagged = cut_figures.tags_in(texts[n - 1]) if n <= len(texts) else set()
         for m, url in enumerate(cut or [], 1):
-            # Only a figure the problem's text points at: another is no part of it.
             image = cut_figures.image_of(url) if m in tagged else None
             if image:
                 images.append(image)
@@ -366,20 +310,12 @@ Return ONLY valid JSON with exactly one entry per problem, in the same order:
 
 
 def _problem(item, text: str | None, title: str, lang: str, original: str = '') -> dict | None:
-    """A problem the page and the grader can trust, or None.
-
-    `text` is the document a checkpoint must quote; None for the student's
-    own problem, whose checkpoints have no document to rest on. `original` is
-    the problem as the student gave it: an answer key is kept only if its
-    options or statements are really in it, and a problem whose key is not
-    kept falls back to a written answer on the full original text."""
     if not isinstance(item, dict):
         return None
     key = _answer_key(item, original) if original else {'kind': 'written'}
     if key is None:
         key = {'kind': 'written'}
         item = {**item, 'prompt': original}
-    # The student's own problem is their words: only its units are tidied.
     prompt = tidy_prose(str(item.get('prompt') or ''), source_title=title, units_only=text is None)
     if len(prompt) < (5 if key['kind'] in KEYED_KINDS else 20):
         return None
@@ -401,11 +337,8 @@ def _problem(item, text: str | None, title: str, lang: str, original: str = '') 
         if not point:
             continue
         if flat is not None and (not basis or _find(basis, flat) is None):
-            continue                       # rests on nothing the student was given
+            continue
         checkpoints.append({'id': len(checkpoints) + 1, 'text': point[:300], 'basis': basis[:300]})
-    # A keyed problem is marked by its key; its checkpoints only explain it,
-    # and a one-line recall question ("the protein in egg white is…") has
-    # one. A written answer is marked against them, so needs more.
     if len(checkpoints) < (1 if key['kind'] in KEYED_KINDS else MIN_CHECKPOINTS):
         return None
 
@@ -417,7 +350,6 @@ def _problem(item, text: str | None, title: str, lang: str, original: str = '') 
         answer_format = DEFAULT_FORMAT
     return {'prompt': prompt[:3000], 'difficulty': difficulty,
             'reference': {**key, 'format': answer_format, 'solution': solution, 'checkpoints': checkpoints[:MAX_CHECKPOINTS], 'mistakes': mistakes,
-                          # The grader writes in this, not in whatever a two-word step looks like.
                           'language': lang}}
 
 
@@ -425,8 +357,6 @@ _NOT_WORD = re.compile(r'[\W_]+', re.UNICODE)
 
 
 def _plain(value) -> str:
-    """Letters and digits only, lower case: enough to tell whether an option
-    was copied from the problem, whatever happened to spaces and LaTeX."""
     return _NOT_WORD.sub('', unit_symbols(unicodedata.normalize('NFC', str(value or ''))).lower())
 
 
@@ -435,10 +365,6 @@ def _label(value) -> str:
 
 
 def _answer_key(item: dict, original: str) -> dict | None:
-    """The answer key of a choice, true/false or short problem, or
-    {"kind": "written"}. None when the model claimed a keyed kind but its key
-    cannot be trusted: an option or statement that is not in the problem, a
-    duplicate label, an answer that is not one of the options."""
     kind = str(item.get('kind') or '').lower()
     flat = _plain(original)
     if kind in ('choice', 'true_false'):
@@ -481,6 +407,5 @@ def answer_kind(exercise) -> str:
 
 
 def answer_format(exercise) -> str:
-    """How the student answers this problem: "steps" or "points"."""
     value = (exercise.reference or {}).get('format')
     return value if value in ANSWER_FORMATS else DEFAULT_FORMAT

@@ -1,16 +1,3 @@
-"""Dump generated question sets for the quality notebook to score.
-
-The notebooks run on the pure-Python env (`.venv`), which has no Django, so
-they cannot reach the database or an AI provider. This command does the
-Django-side work — pick excerpts, ask each provider for questions on the very
-same excerpts, collect the questions already stored — and writes one JSON file
-for `ml_pipeline/notebooks/06_question_quality.ipynb` to read.
-
-Nothing is written back to the database: the generated sets exist only in the
-dump, so measuring never pollutes a learner's quizzes.
-
-    python manage.py dump_question_sets --providers ollama gemini --count 5
-"""
 from __future__ import annotations
 
 import json
@@ -65,7 +52,6 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f'wrote {out}'))
 
     def _excerpts(self, source_ids: list[int], limit: int) -> list[dict]:
-        """One chunk per source, the way generation itself would cut it."""
         sources = (Source.objects.filter(id__in=source_ids) if source_ids
                    else Source.objects.exclude(extracted_text='').order_by('-id')[:limit * 3])
         out = []
@@ -85,7 +71,6 @@ class Command(BaseCommand):
         return out
 
     def _stored(self) -> list[dict]:
-        """Questions the platform already served, for the before/after picture."""
         rows = []
         for q in (Question.objects.exclude(source_excerpt='')
                   .filter(question_type='multiple_choice').select_related('quiz')):
@@ -100,12 +85,9 @@ class Command(BaseCommand):
         return rows
 
     def _generate(self, spec: str, excerpts: list[dict], count: int) -> list[dict]:
-        """`spec` is a provider name, optionally `name:model` to pin one model."""
         provider_name, _, model = spec.partition(':')
         settings.AI_PROVIDER = provider_name
         if model:
-            # No fallbacks while measuring: a silent switch to another model
-            # would put its score under this model's name.
             settings.GEMINI_MODEL = model
             settings.GEMINI_MODEL_FALLBACKS = ''
         try:

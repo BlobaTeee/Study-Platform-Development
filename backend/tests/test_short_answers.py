@@ -1,9 +1,3 @@
-"""Đáp án ngắn để nhớ, phần giải thích để hiểu.
-
-A card's answer is what the student recalls, so it is kept to a short
-phrase; the full sentence moves to a separate explanation shown under it.
-A question that wants a long list is split into several cards instead.
-"""
 import pytest
 
 from flashcards.models import Flashcard
@@ -49,7 +43,7 @@ def test_the_prompt_asks_for_a_short_answer_and_a_separate_explanation(client, n
 
     assert '"explanation"' in prompt
     assert '12 words' in prompt
-    assert 'separate flashcards' in prompt   # long lists are split, not crammed
+    assert 'separate flashcards' in prompt
 
 
 def test_the_explanation_is_kept_and_served_with_the_card(client, notebook, monkeypatch):

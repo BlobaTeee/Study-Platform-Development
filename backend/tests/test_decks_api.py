@@ -1,7 +1,3 @@
-"""A deck is the cards generated from exactly one selection of sources.
-
-The workspace counts it and regeneration retires it; both must draw the
-same line, and neither may treat a superset as the same deck."""
 import pytest
 
 from flashcards.models import Flashcard
@@ -23,8 +19,6 @@ def _counts(client, notebook, sources):
     ids = ','.join(str(s.id) for s in sources)
     return client.get(f'/api/notebooks/notebooks/{notebook.id}/material_counts/?source_ids={ids}').json()
 
-
-# ---- material_counts ---------------------------------------------------------
 
 def test_counts_the_deck_for_exactly_that_selection(client, user, notebook):
     cells, genetics = notebook.sources.order_by('id')
@@ -62,8 +56,6 @@ def test_another_users_notebook_is_not_found(client, other_user, notebook):
     assert res.status_code == 404
 
 
-# ---- _replace_deck -----------------------------------------------------------
-
 def test_regenerating_retires_the_previous_deck_of_the_same_selection(user, notebook):
     cells, _ = notebook.sources.order_by('id')
     first = _cards(user, 2)
@@ -99,9 +91,6 @@ def test_a_deck_of_a_different_selection_is_left_alone(user, notebook):
 
 
 def test_a_failed_retirement_leaves_no_half_written_deck(user, notebook, monkeypatch):
-    # Sources are linked and the old deck retired in one transaction: if the
-    # retire step blows up, the new cards must not be left linked (and thus
-    # counted as a live second deck).
     cells, _ = notebook.sources.order_by('id')
     _replace_deck(_cards(user, 1), user, [cells.id], notebook)
     fresh = _cards(user, 1)

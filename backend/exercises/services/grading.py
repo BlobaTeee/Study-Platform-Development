@@ -1,10 +1,3 @@
-"""Grading an attempt against the rubric, hints, and the problem's status.
-
-Submit reports the checkpoints reached and the first step that goes wrong,
-with one error type from the shared vocabulary. Hint gives one guiding
-question for the step the student is stuck at; a hint that gives away the
-model solution is replaced by one built from the next checkpoint.
-"""
 import re
 import unicodedata
 from datetime import timedelta
@@ -19,9 +12,9 @@ from ..models import Exercise, ExerciseAttempt
 from .problems import answer_format, answer_kind
 from .common import ERROR_LIST, ERROR_TYPES, ask, language_of
 
-REVEAL_AFTER = 3          # failed submits in a round before the solution unlocks
+REVEAL_AFTER = 3
 REVISIT_DAYS = 3
-LEAK_WORDS = 5            # this many words in a row from the solution is giving it away
+LEAK_WORDS = 5
 
 
 def problem_language(exercise: Exercise) -> str:
@@ -32,9 +25,11 @@ def round_attempts(exercise: Exercise):
     return exercise.attempts.filter(created_at__gte=exercise.round_started_at)
 
 
+def solved_this_round(exercise: Exercise) -> bool:
+    return round_attempts(exercise).filter(kind='submit', result__verdict='passed').exists()
+
+
 def start_due_revisit(exercise: Exercise) -> None:
-    """A problem due again starts a fresh round: earlier attempts stay in the
-    record, but the solution is hidden until it is solved again."""
     if exercise.status == 'revisit' and exercise.revisit_on and exercise.revisit_on <= timezone.localdate():
         exercise.status = 'new'
         exercise.revisit_on = None
@@ -43,7 +38,6 @@ def start_due_revisit(exercise: Exercise) -> None:
 
 
 def solution_open(exercise: Exercise) -> bool:
-    """Whether the rubric may be shown: solved, or unlocked, in this round."""
     if exercise.status == 'mastered':
         return True
     for attempt in round_attempts(exercise):
@@ -62,7 +56,6 @@ def _numbered(steps: list[str]) -> str:
 
 
 def _format_note(answer_format: str) -> str:
-    """How to read the attempt: the student's own text, cut into sentences."""
     note = ("\nThe attempt is the student's own answer, cut into numbered sentences. One step of their "
             'reasoning may run over several sentences, or one sentence hold several steps: wherever this '
             'asks about a step, give the number of the sentence where it is written.')
@@ -80,8 +73,6 @@ def _rubric(exercise: Exercise) -> tuple[str, str]:
 
 
 def submit(exercise: Exercise, steps: list[str], text: str = '') -> ExerciseAttempt:
-    """`steps` are the answer's sentences; `text` the answer as written, kept
-    so the page can give it back exactly as the student wrote it."""
     result = grade(exercise, steps)
     attempt = ExerciseAttempt.objects.create(exercise=exercise, kind='submit', steps=steps,
                                              result={**result, 'text': text} if text else result)
@@ -91,12 +82,6 @@ def submit(exercise: Exercise, steps: list[str], text: str = '') -> ExerciseAtte
 
 
 def grade(exercise: Exercise, steps: list[str], quick: bool = True) -> dict:
-    """The grade alone, with nothing saved: `exercise` may be unsaved, which
-    is how the grader is measured on ProcessBench.
-
-    `quick` puts it on the fast lane, for a student waiting on one answer. A
-    mock test's written answer passes False: it is marked once, at submit,
-    and a lane that gives up after a few seconds would cost its points."""
     checkpoints, solution = _rubric(exercise)
     lang = problem_language(exercise)
     prompt = f"""Grade a student's attempt at a practice problem. Write in {language_name(lang)}.
@@ -149,10 +134,6 @@ Return ONLY valid JSON:
 
 
 def clean_grade(data: dict, exercise: Exercise, steps: list[str]) -> dict:
-    """The grader's reply in a shape the page can trust.
-
-    Passed means every checkpoint met and no step flagged. A reply that says
-    a checkpoint is missing but names no step is read as stopping short."""
     ids = {c['id'] for c in (exercise.reference or {}).get('checkpoints', [])}
     met = sorted({m for m in (data.get('met') or []) if isinstance(m, int) and not isinstance(m, bool) and m in ids}) \
         if isinstance(data.get('met'), list) else []
@@ -166,9 +147,7 @@ def clean_grade(data: dict, exercise: Exercise, steps: list[str]) -> dict:
                 'detail': '', 'hint': ''}
     if wrong is None:
         wrong = len(steps) + 1
-    # Graders tend to name the right step in words and number it off by one;
-    # the step they quote is the one to trust.
-    quote = str(data.get('wrong_step_quote') or '').strip()[:400]   # verbatim, to match the step
+    quote = str(data.get('wrong_step_quote') or '').strip()[:400]
     quoted = _step_quoted(quote, steps)
     if quoted is not None:
         wrong = quoted
@@ -178,13 +157,10 @@ def clean_grade(data: dict, exercise: Exercise, steps: list[str]) -> dict:
         hint = fallback_hint(exercise, met)
     return {'verdict': 'needs_work', 'met': met, 'first_wrong_step': wrong, 'error_type': error_type,
             'detail': tidy_prose(str(data.get('detail') or ''))[:400], 'hint': hint,
-            # What the grader quoted and the step it matched (None: no match),
-            # kept so an evaluation can see whether the quote did its job.
             'quote': quote, 'quote_step': quoted}
 
 
 def _step_quoted(quote, steps: list[str]) -> int | None:
-    """The 1-based step a quote was copied from, or None if it matches none."""
     norm = lambda t: ' '.join(_WORD.findall(str(t).lower()))
     q = norm(quote or '')
     if len(q) < 8:
@@ -226,9 +202,6 @@ Return ONLY valid JSON: {{"hint": "..."}}"""
 
 
 def check(exercise: Exercise, given) -> ExerciseAttempt:
-    """A choice, true/false or short answer checked against its key, with
-    no model request. `given` is the label picked, {label: bool} for each
-    statement, or the text typed."""
     ref = exercise.reference or {}
     kind = answer_kind(exercise)
     if kind == 'choice':
@@ -257,9 +230,6 @@ _NUMBER = re.compile(r'^[-+]?\d+(?:[.,]\d+)?$')
 
 
 def short_matches(given: str, answers: list[str]) -> bool:
-    """Whether a short answer is one of the accepted ones: numbers by value
-    (a decimal comma or point, spaces and a trailing stop do not matter),
-    words ignoring case, spaces and surrounding $."""
     def norm(value):
         value = unit_symbols(unicodedata.normalize('NFC', str(value or ''))).strip().strip('$').strip().rstrip('.')
         return re.sub(r'\s+', '', value.lower())
@@ -290,7 +260,6 @@ def _revealed(exercise: Exercise) -> bool:
 
 
 def _settle(exercise: Exercise, first_try: bool) -> None:
-    """Solved first time is mastered; anything else comes back in a few days."""
     if first_try:
         exercise.status, exercise.revisit_on = 'mastered', None
     elif exercise.status != 'mastered':
@@ -302,15 +271,12 @@ _WORD = re.compile(r'\w+', re.UNICODE)
 
 
 def leaks(text: str, exercise: Exercise) -> bool:
-    """Whether `text` gives the model solution away: a run of words lifted
-    from it, or a number it reaches that the problem never gave."""
     if not text:
         return False
     words = [w.lower() for w in _WORD.findall(text)]
     runs = {tuple(words[i:i + LEAK_WORDS]) for i in range(len(words) - LEAK_WORDS + 1)}
     given = set(re.findall(r'\d+(?:[.,]\d+)?', exercise.prompt))
     ref = exercise.reference or {}
-    # A short answer is given away by its value just as by a solution step.
     key = [str(ref['answer'])] if answer_kind(exercise) == 'short' and ref.get('answer') else []
     for step in [*ref.get('solution', []), *key]:
         sw = [w.lower() for w in _WORD.findall(step)]
@@ -323,11 +289,8 @@ def leaks(text: str, exercise: Exercise) -> bool:
 
 
 def fallback_hint(exercise: Exercise, met: list[int]) -> str:
-    """A hint with no model: the first checkpoint not reached, as a question."""
     pending = [c for c in (exercise.reference or {}).get('checkpoints', []) if c['id'] not in set(met)]
     target = pending[0]['text'] if pending else ''
-    # Vietnamese only on its own marks: on a short English prompt the word
-    # lists can tip the other way.
     marked = any(unicodedata.combining(c) for c in unicodedata.normalize('NFD', exercise.prompt)) \
         or 'đ' in exercise.prompt.lower()
     if marked and language_of(exercise.prompt) == 'vi':
@@ -336,14 +299,11 @@ def fallback_hint(exercise: Exercise, met: list[int]) -> str:
 
 
 def mistakes_by_notebook(user) -> list[dict]:
-    """Errors made on submit, counted by type per notebook (own problems on a
-    line of their own, notebook None), most first."""
     out: dict[int | None, dict] = {}
     attempts = (ExerciseAttempt.objects.filter(exercise__user=user, kind='submit', result__verdict='needs_work')
                 .select_related('exercise__notebook'))
     for a in attempts:
         nb = a.exercise.notebook
-        # The student's own problems have no notebook; they share one line.
         key, title = (nb.id, nb.title) if nb else (None, '')
         entry = out.setdefault(key, {'notebook_id': key, 'title': title, 'total': 0, 'types': {}})
         kind = a.result.get('error_type') or 'missing_step'

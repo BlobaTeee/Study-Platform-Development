@@ -1,8 +1,3 @@
-"""How each member of a shared notebook is doing in it.
-
-Scoped to the notebook on purpose: studying together is a reason to see
-each other's progress here, not a licence to see anyone's whole account.
-"""
 from django.db.models import Count, Q
 
 from flashcards.models import Flashcard
@@ -12,7 +7,6 @@ from study_sessions.models import CardReview
 
 
 def member_records(notebook, viewer) -> list[dict]:
-    """One row per member: who they are, their role, and their record here."""
     members = list(NotebookMember.objects.filter(notebook=notebook).select_related('user'))
     user_ids = [m.user_id for m in members]
     cards = Flashcard.objects.filter(notebook=notebook, archived=False)
@@ -21,7 +15,6 @@ def member_records(notebook, viewer) -> list[dict]:
         CardReview.objects.filter(user_id__in=user_ids, flashcard__in=cards).grades()
         .values('user_id').annotate(n=Count('id')).values_list('user_id', 'n')
     )
-    # Quiz answers on this notebook's material: the firmer evidence of the two.
     answered = (Answer.objects
                 .filter(quiz_attempt__user_id__in=user_ids,
                         question__quiz__sources__notebook=notebook)

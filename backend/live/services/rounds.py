@@ -1,12 +1,3 @@
-"""The rules of a live round, whoever calls them.
-
-A round is a fixed list of the notebook's questions, shown to everyone at
-once. The server's clock decides what is late; nothing runs in the
-background: when the time is up a client asks for the reveal (or, on a
-reveal, repeats its vote once the majority rule applies) and the clock is
-checked then. Every step that has already happened is a no-op, so two
-players pressing at the same moment move the round on once.
-"""
 from __future__ import annotations
 
 import random
@@ -22,19 +13,13 @@ from quizzes.services.paper import _answer_matches
 from ..models import LiveAnswer, LiveParticipant, LiveSession, LiveVote
 
 OPEN = ('lobby', 'question', 'reveal')
-# Typed answers need the AI grader; a live round must work without quota.
 USABLE_TYPES = ('multiple_choice', 'true_false')
 SECONDS_CHOICES = (15, 20, 30, 60)
 DEFAULT_SECONDS = 20
 DEFAULT_COUNT = 10
 MAX_COUNT = 20
-# For the network: an answer sent in the last second still counts.
 GRACE = timedelta(seconds=2)
-# The room moves on when everyone has voted for the next question, or, once
-# the reveal has been up this long, when more than half have: someone who
-# walked off does not hold the others.
 MAJORITY_AFTER = timedelta(seconds=30)
-# A room nobody has touched for this long was abandoned, not paused.
 IDLE_LIMIT = timedelta(hours=2)
 
 
@@ -54,8 +39,6 @@ class NoQuestions(Exception):
     pass
 
 
-# ---- choosing the questions ------------------------------------------------------
-
 def usable_question_ids(notebook) -> list[int]:
     return list(Question.objects
                 .filter(quiz__is_published=True, quiz__sources__notebook=notebook,
@@ -65,8 +48,7 @@ def usable_question_ids(notebook) -> list[int]:
 
 
 def owed_by_group(notebook, pool: list[int]) -> set[int]:
-    """Questions any member still owes: the group's weak spots."""
-    from quizzes.views import _owed_question_ids     # the one place the rule is assembled
+    from quizzes.views import _owed_question_ids
     owed: set[int] = set()
     for member in members_of(notebook):
         owed |= _owed_question_ids(member.user, notebook)
@@ -74,7 +56,6 @@ def owed_by_group(notebook, pool: list[int]) -> set[int]:
 
 
 def choose_questions(pool: list[int], owed: set[int], count: int, rng=random) -> list[int]:
-    """The group's misses first, the rest at random, `count` in all."""
     first = [q for q in pool if q in owed]
     rest = [q for q in pool if q not in owed]
     rng.shuffle(first)
@@ -92,10 +73,7 @@ def _clamp(value, choices=None, low=1, high=MAX_COUNT, default=DEFAULT_COUNT) ->
     return max(low, min(high, n))
 
 
-# ---- opening, joining, leaving ---------------------------------------------------
-
 def still_open(sessions):
-    """The open ones among `sessions`, an abandoned one closed on the way."""
     now = timezone.now()
     sessions.filter(status__in=OPEN, updated_at__lt=now - IDLE_LIMIT).update(status='finished', finished_at=now)
     return sessions.filter(status__in=OPEN)
@@ -106,7 +84,6 @@ def open_rooms(notebook):
 
 
 def open_room(user, notebook, count=None, seconds=None) -> tuple[LiveSession, bool]:
-    """The notebook's open room, joined; or a new one with `user` hosting."""
     if not is_member(notebook, user):
         raise NotAllowed('not in this notebook')
     with transaction.atomic():
@@ -130,7 +107,6 @@ def can_see(session, user) -> bool:
 
 
 def may_watch(user_id, session_id) -> bool:
-    """Whether this person may receive a round's changes over the socket."""
     from django.contrib.auth.models import User
     session = LiveSession.objects.select_related('notebook').filter(pk=session_id).first()
     user = User.objects.filter(pk=user_id).first()
@@ -154,8 +130,6 @@ def players(session):
 
 
 def leave(session, user) -> None:
-    """Out of the room. A host who leaves hands the room on; the last one out
-    closes it; a player who left no longer holds up the reveal."""
     LiveParticipant.objects.filter(session=session, user=user, left_at__isnull=True).update(left_at=timezone.now())
     if session.status == 'finished':
         return
@@ -169,8 +143,6 @@ def leave(session, user) -> None:
     maybe_reveal(session)
     maybe_move_on(session)
 
-
-# ---- the round -------------------------------------------------------------------
 
 def start(session, user) -> None:
     if session.host_id != user.id:
@@ -214,8 +186,6 @@ def answer(session, user, index, choice) -> LiveAnswer:
 
 
 def maybe_reveal(session, now=None) -> bool:
-    """Reveal the answer once everyone in the room has answered, or the time
-    is up. Asked by any client when its countdown ends."""
     if session.status != 'question':
         return False
     now = now or timezone.now()
@@ -231,8 +201,6 @@ def maybe_reveal(session, now=None) -> bool:
 
 
 def vote_next(session, user, index) -> None:
-    """A vote to leave the reveal of question `index`. A vote for a question
-    already past, or a second vote, changes nothing."""
     if not players(session).filter(user=user).exists():
         raise NotAllowed('join the room first')
     if session.status != 'reveal' or index != session.index:
@@ -242,14 +210,12 @@ def vote_next(session, user, index) -> None:
 
 
 def votes_for_next(session) -> list[int]:
-    """Who in the room has voted to move on from this reveal."""
     in_room = players(session).values_list('user_id', flat=True)
     return sorted(LiveVote.objects.filter(session=session, index=session.index, user_id__in=in_room)
                   .values_list('user_id', flat=True))
 
 
 def maybe_move_on(session, now=None) -> bool:
-    """Everyone has voted; or the reveal has been up long enough and more than half have."""
     if session.status != 'reveal':
         return False
     now = now or timezone.now()
@@ -281,14 +247,11 @@ def _finish(session) -> None:
     session.refresh_from_db()
 
 
-# ---- what goes on the wire -------------------------------------------------------
-
 def _name(user) -> str:
     return user.first_name or (user.email or '').split('@')[0] or 'Student'
 
 
 def results(session) -> list[dict]:
-    """Everyone who played, by score, ties to the faster."""
     rows: dict[int, dict] = {}
     for seat in LiveParticipant.objects.filter(session=session).select_related('user'):
         rows[seat.user_id] = {'user_id': seat.user_id, 'name': _name(seat.user), 'score': 0, 'ms': 0}
@@ -304,8 +267,6 @@ def results(session) -> list[dict]:
 
 
 def public_state(session, now=None) -> dict:
-    """The room as everyone sees it. The right answer is only in it after the
-    reveal, so a payload in the browser cannot give it away."""
     now = now or timezone.now()
     in_room = list(players(session))
     question = current_question(session)
@@ -356,7 +317,6 @@ def public_state(session, now=None) -> dict:
 
 
 def state_for(session, user) -> dict:
-    """The room as one player sees it: the public state plus their own seat."""
     state = public_state(session)
     mine = {a.index: a for a in LiveAnswer.objects.filter(session=session, user=user).select_related('question')}
     current = mine.get(session.index) if session.status in ('question', 'reveal') else None
@@ -383,6 +343,5 @@ def state_for(session, user) -> dict:
 
 
 def member_rooms(notebook, exclude=None) -> list[str]:
-    """The personal rooms of the notebook's members, for telling them a room opened."""
     from notebooks.services.chat import user_room
     return [user_room(m.user_id) for m in members_of(notebook) if m.user_id != getattr(exclude, 'id', None)]

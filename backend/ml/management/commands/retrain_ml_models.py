@@ -1,5 +1,3 @@
-"""Django management command to retrain ML models from platform data."""
-
 from django.core.management.base import BaseCommand
 
 from flashcards.models import Flashcard

@@ -1,12 +1,3 @@
-"""A fresh paper on one concept the student keeps missing.
-
-The model gets the passages those questions came from (their stored
-excerpts; for older questions without one, the source chunk most like the
-question) and the questions themselves — so it writes new ones on the same
-concept from other angles rather than paraphrasing the misses. The quiz is
-published and tagged with its sources so the study page and the mock-test
-pool pick it up, but nothing already there is retired.
-"""
 import logging
 import random
 
@@ -23,24 +14,17 @@ from quizzes.models import Question, Quiz
 logger = logging.getLogger(__name__)
 
 PRACTICE_COUNT = 5
-# Ask for more than we keep: small models reword a few misses whatever they
-# are told, and the guard below throws those away.
 ASK_FOR = PRACTICE_COUNT + 3
 MAX_PASSAGE_CHARS = 6000
-# A generated question at least this similar to a missed one is a reword,
-# not practice. 0.75 on difflib's ratio catches "for homeless young people"
-# vs "for homeless youth"; two questions on the same fact from different
-# angles sit well under it.
 REWORD_RATIO = 0.75
 MIN_NOVEL = 2
 
 
 class PracticeUnavailable(Exception):
-    """No provider can write the paper right now."""
+    pass
 
 
 def passages_for(questions, sources) -> list[tuple[int | None, str]]:
-    """(source_id, passage) per distinct passage the concept lives in."""
     from ml_pipeline.services.chunking import chunk_text
     seen, out = set(), []
     chunk_cache: dict[int, list[str]] = {}
@@ -54,8 +38,6 @@ def passages_for(questions, sources) -> list[tuple[int | None, str]]:
         if q.source_excerpt:
             passage, sid = q.source_excerpt, q.source_id
         else:
-            # Older questions carry no excerpt: take the chunk most like the
-            # question from its source, or from every source in the notebook.
             candidates = [(s.id, c) for s in ([q.source] if q.source_id else sources) for c in chunks_of(s)]
             if not candidates:
                 continue
@@ -80,8 +62,6 @@ def _norm(text: str) -> str:
 
 
 def novel_questions(generated: list[dict], missed_texts: list[str]) -> list[dict]:
-    """Drop generated questions that merely reword a missed one. Small
-    models copy the list they were told not to copy; this is the guard."""
     from difflib import SequenceMatcher
     missed = [_norm(t) for t in missed_texts]
     kept = []
@@ -140,7 +120,7 @@ Return ONLY valid JSON in exactly this shape:
             data = get_ai_provider().generate_json(prompt)
         except GeminiNotConfiguredError as exc:
             raise PracticeUnavailable(_('Practice needs the AI provider, which is not available right now.')) from exc
-        except Exception as exc:  # noqa: BLE001 — bad JSON from a small model is routine; one more go
+        except Exception as exc:  # noqa: BLE001
             logger.warning('Practice generation attempt %d failed: %s', attempt + 1, exc)
             continue
         got = novel_questions(data.get('questions') or [], missed_texts)
@@ -148,7 +128,6 @@ Return ONLY valid JSON in exactly this shape:
             fresh = got
         if len(fresh) >= MIN_NOVEL:
             break
-        # The model parroted the misses: say so once, plainly, and retry.
         prompt += ('\n\nYour previous answer repeated the missed questions almost word for word. '
                    'Ask about DIFFERENT facts from the passage, or the same facts framed as '
                    'why/how/compare questions.')
@@ -164,8 +143,6 @@ Return ONLY valid JSON in exactly this shape:
         time_limit=0, is_public=False, is_published=True, practice_key=key[:12],
     )
     quiz.sources.set(used_sources or [s.id for s in sources])
-    # Provenance: the concept's first passage stands for the paper — each
-    # question was written from the joined passages, not one chunk.
     first_sid = used_sources[0] if used_sources else None
     for i, s in enumerate(shaped[:PRACTICE_COUNT]):
         Question.objects.create(

@@ -1,4 +1,3 @@
-"""A shared notebook: the material is everyone's, the studying is your own."""
 import pytest
 from django.utils import timezone
 
@@ -23,8 +22,6 @@ def _quiz(owner, notebook, title='Quiz'):
                             options=['a', 'b', 'c', 'd'], correct_answer='a')
     return quiz
 
-
-# ---- reading shared material --------------------------------------------------------
 
 def test_a_member_opens_the_notebook_and_its_documents(other_client, shared_notebook):
     body = other_client.get(f'/api/notebooks/notebooks/{shared_notebook.id}/').json()
@@ -53,8 +50,6 @@ def test_a_stranger_sees_none_of_it(other_client, user, notebook):
     assert (cards['results'] if isinstance(cards, dict) else cards) == []
 
 
-# ---- studying stays private ---------------------------------------------------------
-
 def test_two_members_keep_their_own_schedules(client, other_client, user, other_user, shared_notebook):
     card = _card(user, shared_notebook)
 
@@ -63,7 +58,6 @@ def test_two_members_keep_their_own_schedules(client, other_client, user, other_
 
     assert CardReview.objects.filter(user=user, flashcard=card).exists()
     assert not CardReview.objects.filter(user=other_user).exists()
-    # The card is still owed for the other member.
     due = other_client.get('/api/study/card-reviews/due_today/').json()
     assert card.id in {c['id'] for c in (due['results'] if isinstance(due, dict) else due)}
 
@@ -94,8 +88,6 @@ def test_a_member_can_sit_a_mock_test_on_shared_material(other_client, user, sha
     assert res.status_code == 201, res.json()
     assert res.json()['question_count'] == 5
 
-
-# ---- writing ------------------------------------------------------------------------
 
 def test_a_member_adds_a_document_and_generates_from_it(other_client, shared_notebook):
     words = ' '.join(f'word{i}' for i in range(60))

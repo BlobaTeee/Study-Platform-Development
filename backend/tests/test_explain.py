@@ -1,4 +1,3 @@
-"""'Why?' on a wrong answer: a short, source-grounded explanation."""
 import pytest
 from django.utils import timezone
 

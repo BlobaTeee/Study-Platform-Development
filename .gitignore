@@ -58,7 +58,6 @@ backend/.cache/
 datasets/raw/IWSLT/
 
 # editor hook caches
-.impeccable/
 
 # Personal report and presentation, kept off the repo
 docs/report/

@@ -1,5 +1,3 @@
-"""Taking a whole set out of practice at once (2026-11-26): the user found
-removing a paper's problems one by one tiring."""
 import pytest
 
 from exercises.models import Exercise

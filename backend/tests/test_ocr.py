@@ -1,10 +1,3 @@
-"""A scanned PDF (page pictures, no text) is read by OCR in the background.
-
-On 2026-11-24 a 373-page scanned review book could not be added at all: it
-was over the 10 MB limit, and pypdf found no text in it. Tesseract reads the
-pages on this machine (no AI request), which takes minutes, so the document
-shows as processing and the page checks back until it is ready.
-"""
 import io
 import os
 import shutil
@@ -16,14 +9,12 @@ from notebooks.models import Notebook, Source
 from notebooks.services import ocr
 
 REAL_AVAILABLE = ocr.available
-# PIL's own font has no Vietnamese letters: a page drawn with it is boxes.
 VIETNAMESE_FONT = next((f for f in ('/System/Library/Fonts/Supplemental/Arial.ttf',
-                                    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') if os.path.exists(f)), None)          # before conftest stands it in for every test
+                                    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') if os.path.exists(f)), None)
 pytestmark = pytest.mark.django_db
 
 
 def _scanned_pdf(lines=('Câu 1: Vai trò của vật chất di truyền là gì?',), pages=1):
-    """A PDF whose pages are only pictures, as a scanner makes them."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype(VIETNAMESE_FONT, 36) if VIETNAMESE_FONT else ImageFont.load_default(size=36)
     pictures = []
@@ -45,8 +36,6 @@ def _upload(client, url, data, name='sach.pdf'):
 
 @pytest.fixture
 def ocr_reads(monkeypatch):
-    """OCR there, reading every scanned PDF as `text`, and the background run
-    done in line so the test sees its end."""
     from notebooks.services import ingest
 
     def use(text):
@@ -62,7 +51,7 @@ def ocr_reads(monkeypatch):
 def test_a_pdf_with_text_is_not_scanned():
     assert not ocr.is_scanned('word ' * 200, 2)
     assert ocr.is_scanned('', 373)
-    assert ocr.is_scanned('12', 3)             # a page number or two is not text
+    assert ocr.is_scanned('12', 3)
     assert not ocr.is_scanned('', 0)
 
 
@@ -71,7 +60,7 @@ def test_a_scanned_pdf_is_read_in_the_background(client, notebook, ocr_reads):
     res = _upload(client, f'/api/notebooks/notebooks/{notebook.id}/upload_pdf/', _scanned_pdf())
     assert res.status_code == 201
     source = Source.objects.get(id=res.json()['id'])
-    assert ran == [(source.id, 'processing')]          # handed to the background unread
+    assert ran == [(source.id, 'processing')]
     assert source.status == 'ready' and 'vật chất di truyền' in source.extracted_text.lower()
 
 
@@ -103,13 +92,11 @@ def test_tesseract_reads_vietnamese_off_a_page_picture(tmp_path):
                                    'D. Lưu trữ và truyền đạt thông tin di truyền.'], pages=2))
     text = ocr.read_pdf(str(path))
     assert 'vật chất di truyền' in text.lower()
-    assert text.lower().count('truyền đạt') == 2            # both pages, in order
+    assert text.lower().count('truyền đạt') == 2
     assert ocr.read_pdf(str(path), first_pages=1).lower().count('truyền đạt') == 1
 
 
 def test_a_read_cut_off_by_a_restart_does_not_stay_processing(client, notebook):
-    """A server restart ends the background read; the document then says so
-    instead of showing as processing for ever."""
     from datetime import timedelta
     from django.utils import timezone
     stuck = Source.objects.create(notebook=notebook, title='Sách', file_type='pdf', status='processing')

@@ -1,11 +1,3 @@
-"""Tải tài liệu lên trang Sổ tay: AI tự xếp vào sổ tay đúng môn.
-
-A file dropped on the notebooks page joins the student's own notebook for
-its subject, or starts a new one named for the subject. Naming rides on the
-summary request that every upload already makes, so placing a file costs
-no extra AI request. It is never placed in a notebook someone else shared:
-that would hand the document to people it was not meant for.
-"""
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -33,7 +25,6 @@ recorded a balance of power that the fighting had already produced.""" * 3
 
 
 class _Namer:
-    """Answers the upload's one request: a summary and the subject's name."""
     name = 'stub'
 
     def __init__(self, subject='Lịch sử châu Âu'):
@@ -60,7 +51,6 @@ def namer(monkeypatch):
 
 @pytest.fixture
 def text_of(monkeypatch):
-    """Uploads carry their text in the file body; extraction is not under test."""
     def extract(path, file_type):
         with open(path, encoding='utf-8') as fh:
             return fh.read(), 1
@@ -101,8 +91,8 @@ def test_a_new_subject_starts_a_notebook_named_for_it(client, user, chemistry, n
 
 
 def test_placing_a_file_costs_no_extra_request(client, chemistry, namer, text_of):
-    _upload(client, HISTORY)      # new notebook: summary and name in one request
-    _upload(client, CHEM_NEW)     # existing notebook: the summary only
+    _upload(client, HISTORY)
+    _upload(client, CHEM_NEW)
 
     assert namer.calls == 2
 
@@ -116,8 +106,6 @@ def test_files_of_one_new_subject_land_together(client, chemistry, namer, text_o
 
 
 def test_a_named_subject_that_already_has_a_notebook_uses_it(client, user, namer, text_of):
-    # The text matches nothing yet, but the model names a subject the student
-    # already has a notebook for: one notebook, not two with the same name.
     existing = Notebook.objects.create(user=user, title='lịch sử châu âu')
 
     body = _upload(client, HISTORY).json()
@@ -154,8 +142,6 @@ def test_an_unsupported_file_is_refused(client, namer, text_of):
     assert client.post(URL, {'file': f}, format='multipart').status_code == 400
 
 
-# ---- moving it afterwards ------------------------------------------------------
-
 def test_a_misplaced_file_can_be_moved_to_another_of_my_notebooks(client, user, chemistry, namer, text_of):
     body = _upload(client, HISTORY).json()
     source_id, auto_nb = body['source']['id'], body['notebook']['id']
@@ -165,7 +151,6 @@ def test_a_misplaced_file_can_be_moved_to_another_of_my_notebooks(client, user, 
 
     assert res.status_code == 200, res.json()
     assert Source.objects.get(id=source_id).notebook_id == chemistry.id
-    # The notebook made for it a moment ago is left empty and removed.
     assert not Notebook.objects.filter(id=auto_nb).exists()
 
 
@@ -199,7 +184,6 @@ def test_a_file_cannot_be_moved_into_someone_elses_notebook(client, other_user, 
 
 
 def test_the_notebook_list_says_which_notebooks_are_mine(client, user, other_user, chemistry):
-    # The move menu offers only these.
     theirs = Notebook.objects.create(user=other_user, title='Theirs')
     from notebooks.models import NotebookMember
     NotebookMember.objects.get_or_create(notebook=theirs, user=user, defaults={'role': 'member'})

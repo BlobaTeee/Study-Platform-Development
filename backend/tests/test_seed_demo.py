@@ -1,11 +1,3 @@
-"""seed_demo: a demo account with weeks of believable study behind it.
-
-For a live demo the progress features need history: a study calendar,
-cards forgotten and remembered, mock tests with wrong answers, a test
-coming up. The command builds that for one named account from SciQ (real
-science questions with their supporting passages), with no AI request, and
-never touches another account.
-"""
 from datetime import timedelta
 
 import pytest
@@ -42,7 +34,7 @@ def test_it_builds_notebooks_documents_cards_and_quizzes(user, no_ai):
     assert sources.count() == 6
     assert all(s.status == 'ready' and len(s.extracted_text) > 1500 for s in sources)
     assert Flashcard.objects.filter(user=user, archived=False).count() >= 50
-    assert not Flashcard.objects.filter(user=user, kind='cloze').exists()          # typed blanks are quiz questions now
+    assert not Flashcard.objects.filter(user=user, kind='cloze').exists()
     questions = Question.objects.filter(quiz__user=user, quiz__is_published=True)
     assert questions.count() >= 40
     assert questions.filter(question_type='fill_blank').exists()
@@ -55,7 +47,7 @@ def test_the_history_is_spread_over_past_days(user, no_ai):
 
     dates = {r.review_date.date() for r in CardReview.objects.filter(user=user)}
     now = timezone.now()
-    assert len(dates) >= 8                                   # studied on most days, not all
+    assert len(dates) >= 8
     assert min(dates) >= (now - timedelta(days=15)).date()
     assert max(r.review_date for r in CardReview.objects.filter(user=user)) <= now
 
@@ -101,8 +93,6 @@ def test_an_unknown_email_is_refused(db):
 
 
 def test_the_wrong_answers_carry_a_real_mix_up(user, no_ai):
-    # Mix-ups are found from what was chosen instead: the student keeps taking
-    # an acid for a base (and mitosis for meiosis), in different questions.
     _seed(user)
 
     wrong = MockTestQuestion.objects.filter(mock_test__user=user, is_correct=False).exclude(user_answer='')
@@ -113,7 +103,6 @@ def test_the_wrong_answers_carry_a_real_mix_up(user, no_ai):
 
 
 def test_the_explanation_is_the_sentence_that_gives_the_answer():
-    """Not the passage's first sentence, which is often about something else."""
     from notebooks.management.commands.seed_demo import _explanation
     support = ('The warm-air vent is placed near the floor of the room. Warm air rises because '
                'it has lower density than the cold air around it.')

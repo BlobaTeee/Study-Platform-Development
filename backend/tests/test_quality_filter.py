@@ -1,9 +1,3 @@
-"""Câu hỏi hỏng không tới tay người học khi còn câu tốt để thay.
-
-Generation asks for a few more questions than the quiz needs, ranks them with
-the quality check, and keeps the best. A quiz is never short because of it:
-when there are not enough sound questions the least flawed fill the gap.
-"""
 import re
 
 import pytest
@@ -21,7 +15,6 @@ PASSAGE = (
     "batteries and the cost of service repeatedly undermine that safety benefit."
 )
 
-# "a lifeline" is true according to the passage: two right answers.
 RIVAL = {'question_text': 'What role do mobile phones play in personal safety?',
          'correct_answer': 'a source of risk',
          'distractors': ['a lifeline', 'a way to pay rent', 'a school requirement'],
@@ -86,7 +79,6 @@ def test_a_few_extra_questions_are_asked_for(client, phones, monkeypatch):
 
     _generate(client, nb, source, count=4)
 
-    # Room to leave a flawed question out without the quiz coming up short.
     assert sum(provider.asked) > 4
 
 

@@ -1,10 +1,3 @@
-"""Văn bản AI viết trong app phải đọc như người viết.
-
-Every prompt that asks for prose carries the same short style guide, and
-what comes back is tidied of the tells a prompt does not always stop: dashes
-used as all-purpose punctuation, and a chatbot's greeting or sign-off left
-around the content.
-"""
 import pytest
 
 from flashcards.models import Flashcard
@@ -14,8 +7,6 @@ from tests.conftest import make_source
 
 pytestmark = pytest.mark.django_db
 
-
-# ---- the tidy step ----------------------------------------------------------------
 
 @pytest.mark.parametrize('raw, expected', [
     ('The policy — announced without warning — affects workers.',
@@ -38,8 +29,6 @@ def test_tells_are_tidied_and_the_content_kept(raw, expected):
 
 
 @pytest.mark.parametrize('raw, expected', [
-    # The student never sees an "excerpt": writing about it is the model
-    # describing its own input instead of the subject.
     ('The text states the tone is calm and matter-of-fact.', 'The tone is calm and matter-of-fact.'),
     ('The excerpt explains that institutional interfaces feel othering.',
      'Institutional interfaces feel othering.'),
@@ -54,7 +43,6 @@ def test_talk_about_the_excerpt_is_removed(raw, expected):
 
 
 @pytest.mark.parametrize('raw, expected', [
-    # Shapes measured in the stored mock-test explanations.
     ('The excerpt explicitly mentions that mobile phones sustain relationships.',
      'Mobile phones sustain relationships.'),
     ('The text explicitly states the tone is calm.', 'The tone is calm.'),
@@ -69,8 +57,6 @@ def test_more_ways_of_talking_about_the_excerpt_are_removed(raw, expected):
 
 
 @pytest.mark.parametrize('raw, expected', [
-    # A verb that takes an object cannot lose its subject; the document's own
-    # name stands in, which is what the sentence is about.
     ('The text explicitly lists depleted batteries as a risk.', 'CityHelp lists depleted batteries as a risk.'),
     ('The excerpt identifies day filters as a feature.', 'CityHelp identifies day filters as a feature.'),
     ('The excerpt mentions the free meal locator.', 'CityHelp mentions the free meal locator.'),
@@ -125,22 +111,17 @@ def test_review_explanations_are_served_without_the_excerpt(client, user, notebo
         correct_answer='Ties', user_answer='Jobs', is_correct=False, source=source,
         explanation='The excerpt explicitly lists relationships as what phones sustain.')
 
-    # A submitted paper answers a second submit with its review.
     row = client.post(f'/api/quizzes/mock-tests/{test.id}/submit/', {}, format='json').json()['paper'][0]
 
     assert row['explanation'] == f'{source.title} lists relationships as what phones sustain.'
 
 
 @pytest.mark.parametrize('text', [
-    # Cutting "The text lists" would leave a fragment ("Theft, loss ... as
-    # factors."): these verbs take an object, not a clause, so the sentence
-    # is left as written.
     'The text lists theft, loss and damage as factors that undermine safety.',
     'The excerpt describes a calm, matter-of-fact tone.',
     'The passage mentions three meal locations.',
 ])
 def test_a_sentence_that_would_be_left_a_fragment_is_kept(text):
-    # Without the document's name there is nothing to stand in for it.
     assert tidy_prose(text) == text
 
 
@@ -149,7 +130,6 @@ def test_a_sentence_that_would_be_left_a_fragment_is_kept(text):
      'What is the primary focus of Interaction Design?'),
     ('According to the tutorial document, which component is NOT required?', 'Which component is NOT required?'),
     ('What is a key finding of the article regarding AI in education?', 'What is a key finding regarding AI in education?'),
-    # A real, named source stays: it says where a claim comes from.
     ('According to usability.gov, what is the focus of Interaction Design?',
      'According to usability.gov, what is the focus of Interaction Design?'),
 ])
@@ -183,8 +163,6 @@ def test_dashes_inside_words_and_code_are_left_alone():
 def test_a_reply_that_is_only_a_greeting_is_kept_rather_than_blanked():
     assert tidy_prose('Great question!') == 'Great question!'
 
-
-# ---- prompts carry the guide ---------------------------------------------------
 
 class _Capture:
     name = 'stub'
@@ -271,10 +249,7 @@ def test_feynman_feedback_is_tidy(client, user, notebook, monkeypatch):
     assert body['wrong'][0]['correction'] == 'Mitochondria do, not ribosomes.'
 
 
-# ---- what is already stored ----------------------------------------------------
-
 def test_stored_cards_and_questions_are_served_clean(client, user, notebook):
-    # Written before the cleanup existed: shown clean, left as stored.
     card = Flashcard.objects.create(user=user, notebook=notebook, question='What is the tone based on the excerpt?',
                                     answer='Calm', explanation='The text states the tone is calm — and plain.')
     from quizzes.models import Quiz
@@ -297,11 +272,9 @@ def test_stored_cards_and_questions_are_served_clean(client, user, notebook):
 
 
 def test_maths_in_latex_is_left_exactly_as_written():
-    # A photographed problem comes back with its maths in LaTeX; a dash rule
-    # or a capital after ". " must never reach inside it.
     from notebooks.services.writing_style import tidy_prose
     text = r'Compute $\int_0^\pi \frac{\sin^2 x}{1+\cos x}\,dx$ — then check $$a -- b. c$$ by hand.'
     out = tidy_prose(text)
     assert r'$\int_0^\pi \frac{\sin^2 x}{1+\cos x}\,dx$' in out
     assert '$$a -- b. c$$' in out
-    assert '—' not in out                     # prose dashes are still tidied
+    assert '—' not in out

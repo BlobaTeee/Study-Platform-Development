@@ -1,18 +1,3 @@
-"""A paper the student brings (a photo or a file), read once and sat whole.
-
-On 2026-11-26 the user moved bringing a paper from practice to mock tests:
-a paper is for sitting. It is read once (photo.read_problems), then sat as
-printed: timed, marked out of 10 by its answer key. No model writes a model
-solution for each question up front, as practice did (seven requests for
-twenty questions); only what the key does not give is asked for:
-
-- the answers a photo has no key for, all in one request (solve_keys);
-- a rubric for each written question, which is marked against it.
-
-What is missed stays with the paper, in its review: since 2026-11-26 mock
-tests and practice no longer feed each other. fill_pending still writes the
-solution of a missed question sent to practice before then, when opened.
-"""
 from concurrent.futures import ThreadPoolExecutor
 
 from django.utils.translation import gettext as _
@@ -38,8 +23,6 @@ def _labelled(raw, upper: bool) -> list[dict]:
 
 
 def clean(raw) -> list[dict]:
-    """The questions as the page sends them back from the reader, checked:
-    nothing but what the reader gives, and no more than it reads."""
     questions = []
     for item in (raw if isinstance(raw, list) else [])[:MAX_QUESTIONS]:
         if not isinstance(item, dict):
@@ -61,7 +44,6 @@ def clean(raw) -> list[dict]:
 
 
 def fits(q: dict, key) -> bool:
-    """Whether `key` answers this question as its kind is answered."""
     if key is None:
         return False
     if q['kind'] == 'choice':
@@ -74,7 +56,6 @@ def fits(q: dict, key) -> bool:
 
 
 def as_printed(q: dict) -> str:
-    """The question as one text: its instruction, stem, options or statements."""
     lines = [q.get('instruction') or '', q['text']]
     lines += [f"{o['label']}. {o['text']}" for o in q.get('options') or []]
     lines += [f"{s['label']}) {s['text']}" for s in q.get('statements') or []]
@@ -82,8 +63,6 @@ def as_printed(q: dict) -> str:
 
 
 def solve_keys(questions: list[dict]) -> dict[int, object]:
-    """The answers the paper does not print, in one request: {index: key}.
-    A key read off a photo is only a hint (it can be misread)."""
     numbered = []
     for n, q in enumerate(questions, 1):
         hint = f"\n(A key read from a picture of the paper suggests: {q['hint']}; it may be misread.)" \
@@ -112,8 +91,6 @@ possible ("-0,7"). Return ONLY valid JSON: {{"answers": [{{"n": 1, "answer": ...
 
 
 def _rubrics(questions: list[dict], answers: list | None = None) -> list[dict | None]:
-    """A model solution and checkpoints for each question, three to a request,
-    a few requests at a time: [reference | None], in order."""
     from .problems import SET_PARALLEL, SET_PER_REQUEST, _problem, _set_rubrics, _with_printed_answer
     answers = answers or [None] * len(questions)
     chunks = [list(range(i, min(i + SET_PER_REQUEST, len(questions)))) for i in range(0, len(questions), SET_PER_REQUEST)]
@@ -144,9 +121,6 @@ def _rubrics(questions: list[dict], answers: list | None = None) -> list[dict | 
 
 
 def build_paper(user, title: str, raw_questions) -> tuple[object, list[str]]:
-    """The paper as a mock test ready to sit, and the labels of the questions
-    left out (no answer could be found, or a written one could not be given
-    a rubric to mark it by). PracticeUnavailable when none is left."""
     from django.db import transaction
     from quizzes.models import MockTest, MockTestQuestion
 
@@ -171,8 +145,6 @@ def build_paper(user, title: str, raw_questions) -> tuple[object, list[str]]:
     for i, q in enumerate(questions):
         keep = {'figures': q['figures'], 'paper_question': {**{k: q[k] for k in (
             'label', 'instruction', 'text', 'kind', 'options', 'statements')}, 'answer': keys.get(i)}}
-        # The part's instruction ("choose one option") is said by the part's
-        # name on the paper; on each question it was the same lines 18 times.
         stem = q['text'] or q['instruction']
         if q['kind'] == 'choice' and i in keys:
             options = [f"{o['label']}. {o['text']}" for o in q['options']]
@@ -208,8 +180,6 @@ def _printed(ref: dict):
 
 
 def fill_pending(ids) -> None:
-    """Write the model solution of missed questions still waiting for one,
-    keeping the paper's own answer."""
     from ..models import Exercise
     exercises = [e for e in Exercise.objects.filter(id__in=ids) if (e.reference or {}).get('pending')]
     if not exercises:

@@ -14,9 +14,6 @@ class UserProfile(models.Model):
     avatar = models.URLField(blank=True, null=True)
     preferred_language = models.CharField(max_length=10, default='vi')
     theme = models.CharField(max_length=20, default='light', choices=[('light', 'Light'), ('dark', 'Dark')])
-    # IANA zone name, reported by the browser on sign-in. Reminder emails
-    # state the test time in this zone; without it every student would read
-    # the server's clock. Validated on write, so anything stored resolves.
     timezone = models.CharField(max_length=64, default=_default_timezone)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

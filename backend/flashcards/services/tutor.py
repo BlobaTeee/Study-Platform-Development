@@ -1,14 +1,3 @@
-"""A tutor for one card, after the answer is showing.
-
-Not a chatbot over the documents: it appears only once the student has
-tried to recall and seen the back of the card, it answers from the passage
-the card came from, and it gets three questions per card.
-
-A question on the card's topic that the passage does not cover is answered
-from general knowledge of the subject, marked as such ("from": "general"):
-on 2026-11-25 the user found the tutor too tied to the document. A question
-off the card's topic is still turned away.
-"""
 import logging
 
 from django.utils.translation import gettext as _
@@ -21,7 +10,7 @@ from notebooks.services.writing_style import WRITING_STYLE, tidy_prose
 
 logger = logging.getLogger(__name__)
 
-MAX_TURNS = 3            # questions per card per session
+MAX_TURNS = 3
 MAX_QUESTION_CHARS = 500
 MAX_PASSAGE_CHARS = 2500
 
@@ -31,7 +20,6 @@ class TutorUnavailable(Exception):
 
 
 def passage_for(card) -> str:
-    """The chunk of the card's sources most like the card itself."""
     from ml_pipeline.services.chunking import chunk_text
     candidates = []
     for src in card.sources.all():
@@ -49,12 +37,7 @@ def passage_for(card) -> str:
 
 
 def ask(card, question: str, history: list[dict]) -> dict:
-    """{"answer", "from"}: "passage" when the card's passage answers it,
-    "general" when general knowledge of the subject did. `history` is prior
-    turns [{role: 'user'|'tutor', text}] for this card."""
     passage = passage_for(card)
-    # The student's language wins: a Vietnamese question about an English
-    # paper wants a Vietnamese answer. Too short to tell → the passage's.
     lang = detect_language(question)
     if lang == 'other':
         lang = detect_language(passage or f'{card.question} {card.answer}')

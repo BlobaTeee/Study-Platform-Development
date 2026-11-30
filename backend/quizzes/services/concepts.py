@@ -1,10 +1,3 @@
-"""Turning a mistake bank into named concepts.
-
-The grouping is ml_pipeline.weak_concepts (TF-IDF + clustering, no model);
-naming a group is the one place a language model earns its keep — "mobile,
-homeless, young" becomes "Phones and the safety of homeless youth". Names
-are cached for a day per exact group, so a page reload costs no LLM call.
-"""
 import hashlib
 import logging
 
@@ -20,12 +13,6 @@ LABEL_TTL = 60 * 60 * 24
 
 
 def concepts_for(questions, user=None) -> list[dict]:
-    """`questions` are Question rows (any order). Returns concepts biggest
-    first: {key, label, question_ids, count, sample, practice_quiz_id}.
-
-    With `user`, also keeps that user's practice quizzes tidy: the one
-    written for a concept still here is linked; one whose concept has been
-    cleared (or has changed shape) is retired, so practice never piles up."""
     questions = list(questions)
     texts = [f'{q.question_text} {q.correct_answer} {q.source_excerpt or ""}' for q in questions]
     plain = [q.question_text for q in questions]
@@ -81,6 +68,6 @@ Return ONLY valid JSON: {{"label": "..."}}"""
             data = get_ai_provider().generate_json(prompt)
         label = str(data.get('label') or '').strip().strip('."\'')
         return label[:80]
-    except Exception as exc:  # noqa: BLE001 — no provider, quota, bad JSON: all mean "use the terms"
+    except Exception as exc:  # noqa: BLE001
         logger.info('Concept naming fell back to key terms: %s', exc)
         return ''

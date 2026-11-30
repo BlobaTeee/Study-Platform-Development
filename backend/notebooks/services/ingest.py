@@ -4,7 +4,6 @@ from .document_extract import extract_text_from_document
 from .textnorm import clean_summary, normalise_text
 from .ai_provider import get_ai_provider
 
-# Stored as written here; the serializer shows them in the reader's language.
 EMPTY_TEXT_MESSAGES = {
     'pdf': gettext_noop('No text could be extracted. The PDF may be scanned images only.'),
     'docx': gettext_noop('No text could be extracted. The Word file may be empty or image-only.'),
@@ -12,14 +11,10 @@ EMPTY_TEXT_MESSAGES = {
 }
 NO_TEXT = gettext_noop('No text could be extracted from this file.')
 STALLED = gettext_noop('Reading this file stopped part way. Remove it and upload it again.')
-#: A background read (OCR of a scanned book) takes minutes; one still going
-#: after this long died with the server that ran it.
 STALLED_MINUTES = 20
 
 
 def fail_stalled(notebook) -> None:
-    """Documents whose background read was cut off (the server restarted)
-    would show as processing for ever: say so instead."""
     from datetime import timedelta
     from django.utils import timezone
     notebook.sources.filter(status='processing',
@@ -28,7 +23,6 @@ def fail_stalled(notebook) -> None:
 
 
 def _read(source, text: str) -> None:
-    """Overview and main ideas from one request (key_points.read_document)."""
     from .key_points import read_document
     out = read_document(text, source.title)
     source.gemini_summary = out['summary']
@@ -36,16 +30,12 @@ def _read(source, text: str) -> None:
 
 
 def finish_text_source(source) -> None:
-    """Mark a source whose text is already in hand as ready, with a summary
-    if a provider is reachable. Shared by pasted text and fetched pages."""
     _read(source, source.extracted_text)
     source.status = 'ready'
     source.save()
 
 
 def needs_ocr(path: str) -> bool:
-    """A PDF of page pictures that Tesseract can read: its text comes from
-    OCR, which takes minutes, so it is read in the background."""
     from . import ocr
     from .pdf_extract import extract_text_from_pdf
     try:
@@ -56,7 +46,6 @@ def needs_ocr(path: str) -> bool:
 
 
 def process_in_background(source) -> None:
-    """process_source on a thread; the source stays 'processing' until it ends."""
     import threading
 
     def run():
@@ -70,7 +59,6 @@ def process_in_background(source) -> None:
 
 
 def process_source(source) -> None:
-    """Extract text from document and optionally generate summary with AI provider."""
     from . import ocr
     file_type = getattr(source, 'file_type', None) or 'pdf'
     try:

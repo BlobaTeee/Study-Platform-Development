@@ -1,8 +1,3 @@
-"""The reminder command against a real database and a stubbed mail send.
-
-The which-plans-are-due rule is covered in ../tests/test_test_reminders.py;
-this covers what the command does with the answer: stamping, skipping, and
-refusing to pretend a console backend delivered anything."""
 from datetime import timedelta
 from io import StringIO
 
@@ -27,7 +22,6 @@ def _plan(user, notebook, hours_ahead, lead=1):
 
 @pytest.fixture
 def sent(monkeypatch):
-    """Capture send_mail calls instead of opening an SMTP connection."""
     calls = []
     monkeypatch.setattr('quizzes.management.commands.send_test_reminders.send_mail',
                         lambda *args, **kwargs: calls.append(args))
@@ -42,14 +36,14 @@ def _run(*args):
 
 def test_a_due_reminder_is_sent_to_the_users_email_and_stamped(settings, sent, user, notebook):
     settings.EMAIL_BACKEND = SMTP
-    plan = _plan(user, notebook, hours_ahead=0.5, lead=1)   # window opened 30 min ago
+    plan = _plan(user, notebook, hours_ahead=0.5, lead=1)
 
     out, _ = _run()
 
     assert 'Sent 1 reminder(s).' in out
     (subject, body, sender, recipients), = sent
     assert recipients == ['student@example.com']
-    assert 'Biology' in subject and 'Làm bài tại' in body   # Vietnamese by default
+    assert 'Biology' in subject and 'Làm bài tại' in body
     plan.refresh_from_db()
     assert plan.reminder_sent_at is not None
 
@@ -88,7 +82,7 @@ def test_a_plan_already_sat_is_never_reminded(settings, sent, user, notebook):
 
 def test_a_window_that_closed_unsent_is_marked_skipped_once(settings, sent, user, notebook):
     settings.EMAIL_BACKEND = SMTP
-    plan = _plan(user, notebook, hours_ahead=-1)   # scheduled time already passed
+    plan = _plan(user, notebook, hours_ahead=-1)
 
     _, err = _run()
     _, err2 = _run()
@@ -101,8 +95,6 @@ def test_a_window_that_closed_unsent_is_marked_skipped_once(settings, sent, user
 
 
 def test_the_console_backend_does_not_count_as_delivered(settings, sent, user, notebook):
-    # Without EMAIL_HOST Django prints mail to stdout. The plan must stay
-    # unsent so a later run, once SMTP is configured, still delivers it.
     settings.EMAIL_BACKEND = CONSOLE
     plan = _plan(user, notebook, hours_ahead=0.5)
 
@@ -153,8 +145,6 @@ def test_dry_run_reports_without_sending_or_stamping(settings, sent, user, noteb
     assert plan.reminder_sent_at is None
 
 
-# ---- the time in the mail is the student's, not the server's ----------------
-
 def test_the_reminder_states_the_time_in_the_users_own_timezone(settings, sent, user, notebook):
     settings.EMAIL_BACKEND = SMTP
     settings.TIME_ZONE = 'Asia/Ho_Chi_Minh'
@@ -163,8 +153,6 @@ def test_the_reminder_states_the_time_in_the_users_own_timezone(settings, sent, 
     user.profile.save(update_fields=['timezone', 'preferred_language'])
     from datetime import datetime, timezone as tz
     plan = _plan(user, notebook, hours_ahead=0.5)
-    # Pin the booked instant so the expected wall-clock time is exact:
-    # 2026-09-16 14:00 UTC is 15:00 in London (BST) and 21:00 in Ho Chi Minh.
     PlannedTest.objects.filter(id=plan.id).update(
         scheduled_for=datetime(2026, 9, 16, 14, 0, tzinfo=tz.utc),
         reminder_lead_hours=72)
@@ -195,15 +183,11 @@ def test_an_unknown_timezone_on_the_profile_falls_back_to_the_servers(settings, 
     assert '+07' in body
 
 
-# ---- the log can be read back later ------------------------------------------
-
 def test_every_line_is_stamped_with_the_run_time(settings, sent, user, notebook):
-    # The command runs from a scheduler into a log file; a line without a
-    # time cannot be matched to the plan it was about.
     import re
     settings.EMAIL_BACKEND = SMTP
     _plan(user, notebook, hours_ahead=0.5)
-    _plan(user, notebook, hours_ahead=-1)   # also produces a stderr line
+    _plan(user, notebook, hours_ahead=-1)
 
     out, err = _run()
 

@@ -1,10 +1,3 @@
-"""Inviting someone into a notebook.
-
-Keyed on an email address rather than a user: the person invited may not
-have an account yet, and the link is what they bring back. One live
-invitation per address per notebook, so pressing invite twice hands over
-the same link instead of scattering tokens.
-"""
 import secrets
 
 from django.conf import settings
@@ -15,11 +8,11 @@ from django.utils.translation import gettext as _
 
 from notebooks.models import NotebookInvite, NotebookMember
 
-TOKEN_BYTES = 32          # 43 URL-safe characters
+TOKEN_BYTES = 32
 
 
 class InviteError(Exception):
-    """The link cannot be used, with a sentence saying why."""
+    pass
 
 
 def invite_url(token: str) -> str:
@@ -39,7 +32,6 @@ def create_invite(notebook, inviter, email: str) -> NotebookInvite:
 
 
 def build_email(notebook_title: str, inviter_name: str, url: str, lang: str = 'en') -> tuple[str, str]:
-    """(subject, body). Plain and short: the link is the point."""
     notebook_title = ' '.join(notebook_title.split())
     if lang == 'vi':
         return (
@@ -57,13 +49,11 @@ def build_email(notebook_title: str, inviter_name: str, url: str, lang: str = 'e
 
 
 def send_invite_email(invite, inviter_name: str, lang: str = 'en') -> bool:
-    """True when the mail went out. A failure is not fatal: the inviter still
-    has the link to send by hand, which is what the response carries."""
     subject, body = build_email(invite.notebook.title, inviter_name, invite_url(invite.token), lang)
     try:
         send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [invite.email], fail_silently=False)
         return True
-    except Exception:  # noqa: BLE001 — SMTP down, no credentials, bad address
+    except Exception:  # noqa: BLE001
         return False
 
 

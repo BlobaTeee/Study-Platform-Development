@@ -1,10 +1,3 @@
-"""Pasted text and fetched web pages as sources — the Django-free parts.
-
-`is_public_url` is the guard that keeps the server from being talked into
-fetching itself or anything on its network (a pasted link is user input);
-`html_to_text` turns a page into the kind of text the generators expect;
-`default_title` names a pasted block when the student did not.
-"""
 from __future__ import annotations
 
 import ipaddress
@@ -20,7 +13,6 @@ _INLINE_TAGS = ("a", "b", "i", "em", "strong", "span", "code", "u", "small", "su
 
 
 def _resolve(host: str) -> list[str]:
-    """Every address the host resolves to. Patched in tests."""
     try:
         return sorted({info[4][0] for info in socket.getaddrinfo(host, None)})
     except socket.gaierror:
@@ -28,12 +20,6 @@ def _resolve(host: str) -> list[str]:
 
 
 def is_public_url(url: str) -> tuple[bool, str]:
-    """(ok, reason). Only http(s) to a host whose *every* address is public.
-
-    One private answer among several disqualifies the host: a name that
-    resolves to a public address for the check and a private one for the
-    fetch (DNS rebinding) must not get through on the first answer.
-    """
     parsed = urlparse(url.strip())
     if parsed.scheme not in ("http", "https"):
         return False, "Only http and https links can be added."
@@ -52,17 +38,10 @@ def is_public_url(url: str) -> tuple[bool, str]:
 
 
 def html_to_text(html: str) -> tuple[str, str]:
-    """(title, text) from a page, with scripts, styles and site chrome dropped.
-
-    Blocks are joined with newlines so paragraph boundaries survive into the
-    chunker, which splits on them.
-    """
     soup = BeautifulSoup(html, "html.parser")
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
     for tag in soup(_CHROME_TAGS):
         tag.decompose()
-    # Inline formatting is not a block boundary: "They release <b>oxygen</b>."
-    # must come out as one line. Unwrap, then merge the now-adjacent strings.
     for tag in soup(_INLINE_TAGS):
         tag.unwrap()
     soup.smooth()
@@ -72,7 +51,6 @@ def html_to_text(html: str) -> tuple[str, str]:
 
 
 def default_title(text: str) -> str:
-    """The first non-empty line, cut to MAX_TITLE on a word boundary."""
     first = next((line.strip() for line in (text or "").splitlines() if line.strip()), "")
     if not first:
         return DEFAULT_PASTED_TITLE

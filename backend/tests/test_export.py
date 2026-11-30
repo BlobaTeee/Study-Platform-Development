@@ -1,4 +1,3 @@
-"""Your cards and questions, as a file you can open anywhere or import into Anki."""
 import csv
 import io
 
@@ -12,7 +11,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _rows(res):
-    text = res.content.decode('utf-8-sig')            # BOM stripped
+    text = res.content.decode('utf-8-sig')
     return list(csv.reader(io.StringIO(text)))
 
 
@@ -34,7 +33,7 @@ def test_flashcards_export_is_a_utf8_csv_with_a_bom_for_excel(client, user, note
     rows = _rows(res)
     assert rows[0] == ['front', 'back', 'source']
     assert rows[1][:2] == ['Quang hợp là gì?', 'Quá trình tạo đường từ CO₂ và nước.']
-    assert rows[1][2] == ' / '.join(s.title for s in notebook.sources.all())   # every source the card came from
+    assert rows[1][2] == ' / '.join(s.title for s in notebook.sources.all())
 
 
 def test_archived_cards_are_not_exported(client, user, notebook):

@@ -1,4 +1,3 @@
-"""A source without a file: pasted text, or a fetched web page."""
 import pytest
 
 from notebooks.models import Source
@@ -16,8 +15,6 @@ def _add_url(client, notebook, **body):
     return client.post(f'/api/notebooks/notebooks/{notebook.id}/add_url/', body, format='json')
 
 
-# ---- pasted text ------------------------------------------------------------------
-
 def test_pasted_text_becomes_a_ready_source_at_once(client, notebook):
     res = _add_text(client, notebook, title='Cells', text='Plants absorb ﬁne carbon dioxide. ' + WORDS)
 
@@ -25,7 +22,7 @@ def test_pasted_text_becomes_a_ready_source_at_once(client, notebook):
     src = Source.objects.get(id=res.json()['id'])
     assert (src.file_type, src.status, src.title) == ('text', 'ready', 'Cells')
     assert not src.file
-    assert src.extracted_text.startswith('Plants absorb fine carbon dioxide.')   # normalised
+    assert src.extracted_text.startswith('Plants absorb fine carbon dioxide.')
 
 
 def test_a_missing_title_is_taken_from_the_first_line(client, notebook):
@@ -46,8 +43,6 @@ def test_pasted_text_shows_in_the_notebooks_source_list(client, notebook):
     kinds = {s['title']: s['file_type'] for s in body['sources']}
     assert kinds['Pasted notes'] == 'text'
 
-
-# ---- a link ----------------------------------------------------------------------
 
 class _Resp:
     def __init__(self, text, status=200, ctype='text/html; charset=utf-8'):
@@ -125,11 +120,7 @@ def test_another_users_notebook_is_not_found(client, other_user):
     assert _add_text(client, theirs, text=WORDS).status_code == 404
 
 
-# ---- links that are PDFs, and sites that block automated access ------------------
-
 def test_a_site_that_blocks_automated_access_says_so(client, notebook, monkeypatch, public_dns):
-    # ACM, Elsevier and the like sit behind a bot challenge: HTTP 403 with
-    # a Cloudflare page. The student can still download the file themselves.
     monkeypatch.setattr('notebooks.services.fetch_page.requests.get',
                         lambda url, **kw: _Resp('<html>Just a moment…</html>', status=403))
     res = _add_url(client, notebook, url='https://dl.acm.org/doi/pdf/10.1145/1629607.1629613')

@@ -1,8 +1,3 @@
-"""A failed generation tells the student what to do, in their language.
-
-On 2026-11-24 the page showed "Quiz generation failed: Every Gemini model was
-busy: 503 UNAVAILABLE. {'error': {'code': 503, ...}}" word for word.
-"""
 import pytest
 
 from notebooks.services.gemini_client import GeminiGenerationError, GeminiQuotaError

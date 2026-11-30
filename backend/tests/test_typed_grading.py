@@ -1,5 +1,3 @@
-"""Typing an answer on a quiz: graded offline, the LLM only for the ambiguous
-band, and the student's override recorded as a label."""
 import pytest
 
 from quizzes.models import Answer, Question, Quiz, QuizAttempt
@@ -75,8 +73,6 @@ def test_a_missing_scorer_artifact_is_a_503_not_a_crash(client, attempt, monkeyp
     assert Answer.objects.count() == 0
 
 
-# ---- an answer typed in the page's language ---------------------------------------
-
 def _translator(monkeypatch, said):
     seen = []
     def in_context(pairs, source, target):
@@ -101,12 +97,10 @@ def test_a_vietnamese_answer_that_means_a_wrong_one_stays_wrong(client, attempt,
 
 
 def test_without_the_translator_a_vietnamese_answer_is_graded_as_typed(client, attempt):
-    res = _grade(client, attempt, 'khí cacbonic')     # conftest: the model is not there
+    res = _grade(client, attempt, 'khí cacbonic')
     assert res.status_code == 200
     assert res.json()['is_correct'] is False
 
-
-# ---- the LLM tier ----------------------------------------------------------------
 
 class _Provider:
     name = 'stub'
@@ -123,7 +117,6 @@ class _Provider:
 
 @pytest.fixture
 def near_verdict(monkeypatch):
-    """Force rules 1-3 to say `near`, so what happens next is the LLM tier's."""
     import quizzes.services.typed_grading as tg
     monkeypatch.setattr(tg, 'rules_grade',
                         lambda *a, **k: {'verdict': 'near', 'how': 'scorer', 'scores': {}})
@@ -141,7 +134,7 @@ def test_the_llm_promotes_a_near_to_correct(client, attempt, near_verdict, monke
 
     assert (body['verdict'], body['how'], body['is_correct']) == ('correct', 'llm', True)
     assert len(p.calls) == 1
-    assert '"CO2"' in p.calls[0]          # the typed answer travels as quoted data
+    assert '"CO2"' in p.calls[0]
 
 
 def test_the_llm_demotes_a_near_to_wrong(client, attempt, near_verdict, monkeypatch):
@@ -168,8 +161,6 @@ def test_a_clear_verdict_never_reaches_the_llm(client, attempt, monkeypatch):
     assert _grade(client, attempt, 'oxygen').json()['verdict'] == 'wrong'
     assert p.calls == []
 
-
-# ---- override ---------------------------------------------------------------------
 
 def _override(client, attempt, answer_id, is_correct=True):
     return client.post(f'/api/quizzes/attempts/{attempt.id}/override_answer/',

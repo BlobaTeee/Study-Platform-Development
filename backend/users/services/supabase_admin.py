@@ -1,6 +1,3 @@
-"""The one Supabase Admin API call the backend makes: removing an auth user
-when the student deletes their account. Needs the service-role key, which
-must never reach the browser — it lives in backend/.env only."""
 import logging
 
 import requests
@@ -14,7 +11,6 @@ def is_configured() -> bool:
 
 
 def delete_auth_user(supabase_uid: str) -> bool:
-    """True when the auth user is gone (deleted now, or already absent)."""
     key = settings.SUPABASE_SERVICE_ROLE_KEY
     try:
         res = requests.delete(

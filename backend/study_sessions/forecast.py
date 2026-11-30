@@ -1,18 +1,3 @@
-"""Dự báo trí nhớ: how many studied cards will still be remembered on test day.
-
-For each card the student has graded, its memory state is rebuilt from the
-reviews with FSRS-6 (ml_pipeline.fsrs_model; published parameters fitted
-on Anki flashcard logs), which gives the chance it is recalled now and on
-the day of the notebook's next planned test, or a week ahead when none is
-planned. Notebook 08 shows why FSRS rather than the half-life regression
-fitted there on Duolingo's word drills. Summed over a notebook,
-those chances are the expected number of cards remembered.
-
-It also says which cards to review first: those whose review today raises
-their test-day chance the most. A review is not assumed to go well: its
-gain is weighed by the chance of recalling the card when it is reviewed,
-since a review that fails adds a wrong answer instead of a right one.
-"""
 from django.utils import timezone
 
 from ml_pipeline.fsrs_model import AGAIN, GOOD, RATING, replay, retrievability, review
@@ -21,12 +6,10 @@ from .models import CardReview
 
 DEFAULT_DAYS_AHEAD = 7
 MAX_SUGGESTED = 20
-#: Below this gain in test-day chance a review is not worth suggesting.
 MIN_GAIN = 0.05
 
 
 def _histories(user, card_ids) -> dict:
-    """FSRS memory state of each card the user has graded, from its reviews."""
     reviews: dict[int, list] = {}
     for card_id, result, when in (CardReview.objects.grades()
                                   .filter(user=user, flashcard_id__in=list(card_ids))
@@ -37,16 +20,12 @@ def _histories(user, card_ids) -> dict:
 
 
 def retrievability_today(user, card_ids) -> dict[int, float]:
-    """The chance each reviewed card is recalled right now (FSRS-6)."""
     now = timezone.now()
     return {cid: retrievability((now - s.last_review).total_seconds() / 86400, s.stability)
             for cid, s in _histories(user, card_ids).items()}
 
 
 def forecast(user, cards) -> list[dict]:
-    """[{notebook_id, title, has_exam, days_ahead, studied, unseen, now,
-    at_exam, suggestion: {card_ids, at_exam}}], notebooks with something
-    studied, most at risk first. Counts are expected numbers of cards."""
     from notebooks.models import Notebook
     from quizzes.models import PlannedTest
 

@@ -1,12 +1,3 @@
-"""A unit after a number as its symbol: "500 joule" is "500 J", "2 Pascal"
-is "2 Pa", "3 mét trên giây" is "3 m/s".
-
-The prompts ask for symbols (`WRITING_STYLE`); this catches what the model
-spells out anyway. Only a unit right after a number changes, so prose about a
-unit ("the joule is the unit of energy", "định luật Pascal") is left alone.
-Time words (second, phút, giờ) change only inside a rate ("km per hour"), since
-"học 2 giờ mỗi ngày" is not a measurement.
-"""
 from __future__ import annotations
 
 import re
@@ -14,8 +5,6 @@ import re
 _PREFIX = {'k': r'kilo|ki-?lô', 'M': r'mega|mê-?ga', 'G': r'giga|gi-?ga', 'm': r'milli|mi-?li',
            'c': r'centi|xen-?ti', 'µ': r'micro|mi-?crô', 'n': r'nano|na-?nô'}
 
-# Longer names first: "watt-hour" before "watt". (?-i:...) is case-sensitive:
-# "Newton" and "Jun" are a person and a month, "newton" and "jun" are units.
 _UNIT = {
     'Wh': r'watt[- ]hours?|oát[- ]giờ',
     'eV': r'electron[- ]?volts?|êlectron[- ]?vôn|electron[- ]?vôn',
@@ -45,18 +34,14 @@ _ONE = rf'(?:(?:{_ANY_PREFIX})-?)?(?:{_ANY_UNIT})'
 _TERM = rf'(?:(?:square|cubic)\s+{_ONE}|{_ONE}(?:\s+(?:vuông|khối))?)'
 _RATE = rf'(?:\s*(?:\bper\b|\btrên\b|/)\s*(?:{_TERM}|{"|".join(_TIME.values())})(?:\s+(?:squared|bình phương))?)'
 _EXPR = rf'(?:{"|".join(_DEGREES.values())}|{_TERM}{_RATE}?)'
-# The end of a word, and not a meter ("vôn kế", "ampe kế").
 _END = r'(?![\w-])(?!\s+kế\b)'
 
-# A number, or maths held out of the text by `tidy_prose` (\x01n\x01).
 _AFTER_NUMBER = re.compile(rf'(?P<num>(?<![\w.,])\d(?:[\d.,]*\d)?|\x01\d+\x01)(?P<gap>\s*)(?P<unit>{_EXPR}){_END}',
                            re.I)
-# Inside maths: \text{joule}, \mathrm{ pascal }.
 _IN_MATH = re.compile(rf'\\(?:text|mathrm|rm)\s*\{{(?P<lead>\s*)(?P<unit>{_EXPR})\s*\}}', re.I)
 
 
 def _symbol(phrase: str) -> str | None:
-    """The symbol of one unit name with its prefix, or None."""
     phrase = phrase.strip()
     for sym, pattern in {**_DEGREES, **_TIME}.items():
         if re.fullmatch(pattern, phrase, re.I):
@@ -76,7 +61,6 @@ def _symbol(phrase: str) -> str | None:
 
 
 def _symbol_of(expr: str) -> str | None:
-    """The symbol of a whole unit expression, a rate included ("m/s²")."""
     parts = re.split(r'\s*(?:\bper\b|\btrên\b|/)\s*', expr.strip(), maxsplit=1, flags=re.I)
     head = _symbol(parts[0])
     if head is None or len(parts) == 1:
@@ -90,7 +74,6 @@ def _symbol_of(expr: str) -> str | None:
 
 
 def unit_symbols(text: str | None) -> str:
-    """`text` with every unit written after a number as its symbol."""
     if not text:
         return text or ''
 
@@ -105,7 +88,6 @@ _LATEX = {'Ω': r'\Omega', 'µ': r'\mu ', '°': r'^{\circ}', '²': '^2', '³': '
 
 
 def unit_symbols_in_math(latex: str) -> str:
-    """LaTeX with \\text{joule} as \\mathrm{J}."""
     def swap(m):
         sym = _symbol_of(m.group('unit'))
         if not sym:

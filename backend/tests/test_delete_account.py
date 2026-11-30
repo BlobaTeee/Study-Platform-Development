@@ -1,4 +1,3 @@
-"""Deleting your account removes everything — here and at Supabase."""
 import pytest
 from django.contrib.auth import get_user_model
 
@@ -43,9 +42,6 @@ def test_the_supabase_user_goes_first_so_a_failure_there_deletes_nothing(client,
 
 
 def test_without_a_service_key_the_local_data_still_goes(client, user, settings, caplog):
-    # Dev boxes have no service-role key; the auth row is left for the
-    # operator and logged, rather than trapping the student in an account
-    # they asked to delete.
     settings.SUPABASE_SERVICE_ROLE_KEY = ''
 
     res = client.delete('/api/users/profiles/me/')

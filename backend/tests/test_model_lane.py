@@ -1,10 +1,3 @@
-"""Two lanes: writing goes to the strong model first, short judgements the
-student is waiting on go to the fast model first, each covering for the other.
-
-Measured on one grading prompt (2026-11-15): 3.8-flash, flash-latest and
-2.5-flash all timed out at about 28 s; 3.1-flash-lite with thinking 'low'
-answered in 6.2 s and graded it right.
-"""
 import pytest
 
 from notebooks.services import gemini_client
@@ -48,7 +41,7 @@ def test_writing_asks_the_main_model_first_and_the_fast_one_after(fake):
     models = fake(script={'main': Exception('503 UNAVAILABLE. overloaded')})
     assert generate_json('x') == {'ok': True}
     assert [m for m, _ in models.calls] == ['main', 'fast']
-    assert models.calls[0][1].thinking_config is None          # left to the model
+    assert models.calls[0][1].thinking_config is None
 
 
 def test_the_quick_lane_asks_the_fast_model_first_with_low_thinking(fake):
@@ -85,8 +78,6 @@ def test_the_lane_ends_with_its_block():
 
 @pytest.mark.django_db
 def test_short_judgements_run_on_the_quick_lane(monkeypatch, user, notebook):
-    # Grading a practice answer, a hint and the typed-answer tie-break are
-    # judgements the student waits on; writing problems is not.
     from exercises.models import Exercise
     from exercises.services import grading, problems
     seen = []
@@ -105,7 +96,7 @@ def test_short_judgements_run_on_the_quick_lane(monkeypatch, user, notebook):
     grading.grade(ex, ['A is in breach.'])
     grading.hint(ex, ['A is in breach.'])
     with pytest.raises(Exception):
-        problems.own_rubric('Solve 2x + 3 = 11 for x and check it.')     # writing: not quick
+        problems.own_rubric('Solve 2x + 3 = 11 for x and check it.')
     assert seen == [True, True, False]
 
 

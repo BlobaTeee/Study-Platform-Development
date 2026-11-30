@@ -1,5 +1,3 @@
-"""Generated content follows the language of the source, and a Vietnamese
-source never falls through to the English-only extractive pipeline."""
 import pytest
 
 from flashcards.models import Flashcard
@@ -51,7 +49,7 @@ def test_the_prompt_names_the_sources_language(client, vi_notebook, notebook, mo
     assert _generate(client, vi_notebook).status_code == 201
     assert 'Write in Vietnamese' in provider.prompts[-1]
 
-    assert _generate(client, notebook).status_code == 201     # the English fixture
+    assert _generate(client, notebook).status_code == 201
     assert 'Write in English' in provider.prompts[-1]
 
 
@@ -63,8 +61,6 @@ def test_quiz_prompt_names_the_language_too(client, vi_notebook, monkeypatch):
 
 
 def test_a_vietnamese_source_with_no_provider_gets_an_honest_error_not_junk(client, vi_notebook, settings):
-    # conftest stubs the provider to fail; with the local fallback on, an
-    # English source would get extractive cards — a Vietnamese one must not.
     settings.USE_LOCAL_FALLBACK_ON_QUOTA = True
 
     res = _generate(client, vi_notebook)
@@ -82,9 +78,9 @@ def test_ml_primary_is_skipped_for_a_vietnamese_source(client, vi_notebook, sett
     calls = []
     def spy(*a, **k):
         calls.append(a)
-        raise RuntimeError('extractive ran')   # the cascade would swallow this; the list is the proof
+        raise RuntimeError('extractive ran')
     monkeypatch.setattr('notebooks.services.generate._generate_flashcards_ml', spy)
 
     assert _generate(client, vi_notebook).status_code == 201
-    assert calls == []          # the extractive pipeline was never consulted
+    assert calls == []
     assert provider.prompts

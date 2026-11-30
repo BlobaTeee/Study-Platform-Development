@@ -1,16 +1,9 @@
-"""Group chat over the real wire (2026-11-26).
-
-The user found a group chat only updated after a reload: a socket was put in
-its groups' rooms once, when it connected, so a group made or joined after
-that never reached it. Now the server moves members' open sockets in (and a
-leaver's out), and the page can ask to join a group it shows.
-"""
 import asyncio
 
 import pytest
 from django.contrib.auth import get_user_model
 
-from tests.test_live_socket import WAIT, Player, server  # noqa: F401  (fixture)
+from tests.test_live_socket import WAIT, Player, server  # noqa: F401
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -41,14 +34,12 @@ def test_a_group_made_after_connecting_is_live_for_both(server, user, other_user
             await friend.until(lambda n, p: n == 'message:new' and p['body'] == 'chào', 'the first message')
             await me.until(lambda n, p: n == 'message:new' and p['body'] == 'chào', 'its own message')
 
-            # Leaving stops the messages at once, not at the next reconnect.
             await friend.api('DELETE', f'groups/{group}/members/{other_user.id}/')
             await me.api('POST', f'groups/{group}/messages/', {'body': 'còn ai không'})
             await me.until(lambda n, p: n == 'message:new' and p['body'] == 'còn ai không', 'the second')
             await asyncio.sleep(0.3)
             assert not friend.heard(group, 'còn ai không')
 
-            # Added back: live again without reconnecting.
             await me.api('POST', f'groups/{group}/members/', {'user_id': other_user.id})
             await me.api('POST', f'groups/{group}/messages/', {'body': 'về rồi'})
             await friend.until(lambda n, p: n == 'message:new' and p['body'] == 'về rồi', 'the third')

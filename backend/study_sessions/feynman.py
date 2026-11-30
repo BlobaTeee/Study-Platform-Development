@@ -1,12 +1,3 @@
-"""Giải thích bằng lời của bạn — the Feynman technique on a concept the
-student keeps forgetting.
-
-The feedback is judged against the passages the cards came from, never
-general knowledge: a point the material does not make is neither "missing"
-nor "wrong", it is outside what the student is studying. It comes back as
-what was right, what is missing, what is wrong and where to reread, in
-words, with no score.
-"""
 import logging
 
 from django.utils.translation import gettext as _
@@ -21,7 +12,7 @@ from .models import FeynmanAttempt
 
 logger = logging.getLogger(__name__)
 
-MIN_CHARS = 20          # fewer and there is nothing to judge
+MIN_CHARS = 20
 MAX_CHARS = 4000
 MAX_CARDS = 30
 MAX_PASSAGES = 3
@@ -39,7 +30,6 @@ def card_key(ids) -> str:
 
 
 def passages_for(cards) -> list[dict]:
-    """The chunk of each card's sources most like the card, once each."""
     from ml_pipeline.services.chunking import chunk_text
     from sklearn.feature_extraction.text import TfidfVectorizer
 
@@ -124,9 +114,6 @@ Return ONLY valid JSON:
 
 
 def _failure_message(exc) -> str:
-    """Why there is no feedback, in terms the student can act on. Every
-    message says the explanation is kept, since losing a paragraph they
-    just wrote is the worst part of an error here."""
     if isinstance(exc, GeminiQuotaError) or is_quota_error(exc):
         return _("The AI has used up its free requests for now. Wait a few minutes and send "
                  "again; what you wrote is kept.")
@@ -136,7 +123,6 @@ def _failure_message(exc) -> str:
 
 
 def clean(data, passages: list[dict]) -> dict:
-    """The model's reply in a shape the page can trust."""
     data = data if isinstance(data, dict) else {}
     correct = _points(data.get('correct'))
     missing = _points(data.get('missing'))
@@ -146,7 +132,6 @@ def clean(data, passages: list[dict]) -> dict:
              and str(w.get('correction') or '').strip()][:MAX_POINTS]
     level = data.get('level')
     if level not in LEVELS:
-        # Read the verdict off the feedback itself rather than guess.
         level = 'solid' if not (missing or wrong) else 'reread' if len(wrong) >= 2 or len(missing) >= 3 else 'most'
     picked = data.get('reread') if isinstance(data.get('reread'), list) else []
     reread = [passages[n - 1] for n in dict.fromkeys(picked)
