@@ -1,9 +1,3 @@
-"""Django adapter for the ml_pipeline package.
-
-`ml_pipeline` is installed into the backend env (see backend/requirements.txt:
-`-e ..`), so it imports like any other package — no sys.path manipulation.
-"""
-
 from __future__ import annotations
 
 from flashcards.models import Flashcard
@@ -56,8 +50,6 @@ def generate_quiz_ml(sources, user, question_count: int) -> Quiz:
         is_public=False,
         is_published=True,
     )
-    # Linked before the questions so a quiz deleted for having none takes
-    # its links with it.
     quiz.sources.set([s.id for s in sources])
 
     from notebooks.services.provenance import excerpt_of, source_of
@@ -65,8 +57,6 @@ def generate_quiz_ml(sources, user, question_count: int) -> Quiz:
 
     order = 0
     for q in data.get("questions", [])[:question_count]:
-        # The extractive generator's explanation is the sentence the question
-        # was built from — exactly the passage provenance wants.
         passage = q.get("explanation") or ""
         Question.objects.create(
             quiz=quiz,

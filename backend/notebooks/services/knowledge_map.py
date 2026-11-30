@@ -1,12 +1,3 @@
-"""How well one student knows each concept of one notebook, shown beside
-each document's key points.
-
-Concepts are the documents' key points (merged across documents); each card,
-question and practice problem is attached to one (ml_pipeline.concept_map).
-Understanding is BKT over the student's answers and submits on a concept's
-questions and problems; memory is FSRS retrievability today of its cards.
-The state is the weaker of the two. No model call here.
-"""
 import hashlib
 
 from django.core.cache import cache
@@ -53,7 +44,6 @@ def _items(user, notebook):
 
 
 def _review_counts(user, card_ids) -> dict[int, int]:
-    """How many times each card was graded (seed rows are not reviews)."""
     from django.db.models import Count
     from study_sessions.models import CardReview
     return dict(CardReview.objects.grades().filter(user=user, flashcard_id__in=card_ids)
@@ -71,7 +61,6 @@ def _attached(notebook, concepts, items) -> dict:
 
 
 def _events(user, question_ids, exercise_ids) -> dict[str, list]:
-    """Each item's answers in time order: {'q:7': [(when, correct, kind)], 'ex:3': [...]}"""
     from exercises.models import ExerciseAttempt
     from quizzes.models import Answer, MockTestQuestion
     out: dict[str, list] = {}
@@ -114,13 +103,11 @@ def build_map(user, notebook) -> dict:
         understanding = ({'p': round(bkt.trace([(ok, kind) for _, ok, kind in evs], params), 3),
                           'correct': sum(ok for _, ok, _ in evs), 'total': len(evs)} if evs else None)
         reviewed = [recall[i] for i in m['cards'] if i in recall]
-        # p, remembered and total are over the cards reviewed; the rest are unseen.
         memory = ({'p': round(sum(reviewed) / len(reviewed), 3), 'remembered': round(sum(reviewed)),
                    'total': len(reviewed), 'unseen': len(m['cards']) - len(reviewed)} if reviewed else None)
         u, mem = (understanding or {}).get('p'), (memory or {}).get('p')
         state = concept_state(u, mem, thresholds)
         out.append({'key': c['key'], 'label': c['label'], 'point': c['point'], 'source_ids': c['source_ids'],
-                    # The key points it holds ('source:index'), so a document can show its own.
                     'members': c.get('members', [c['key']]),
                     'importance': c['importance'], 'state': state,
                     'understanding': understanding, 'memory': memory,

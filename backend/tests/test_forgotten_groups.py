@@ -1,9 +1,3 @@
-"""Thẻ hay quên: the cards a student is forgetting right now, by concept.
-
-A card counts as forgotten while its newest grade is "hard". Getting it
-right again takes it off the list. A card swapped for a fresh variant keeps
-its place, because the variant carries the same unanswered concept.
-"""
 import pytest
 
 from flashcards.models import Flashcard
@@ -43,7 +37,6 @@ def _notebooks(client):
 
 
 def _groups(client):
-    """Every concept group, across notebooks, in the order they are listed."""
     return [g for nb in _notebooks(client) for g in nb['groups']]
 
 
@@ -61,8 +54,6 @@ def test_forgotten_cards_are_grouped_by_concept_biggest_first(client, user, note
 
 
 def test_a_card_that_fits_no_group_is_its_own_group(client, user, notebook):
-    # No provider in tests: a card the clusters leave out stands alone, named
-    # by its own words, so it can still be explained.
     _cards(user, notebook, PHONES, 'hard')
     lone = _cards(user, notebook, LONE, 'hard')
 
@@ -83,7 +74,6 @@ EMOTION = [
 
 
 class _Grouper:
-    """Stands in for the model: groups the cards it is shown."""
     name = 'stub'
 
     def __init__(self, reply):
@@ -103,7 +93,6 @@ def _use(monkeypatch, provider):
 
 
 def test_cards_the_words_miss_are_grouped_by_meaning(client, user, notebook, monkeypatch):
-    # Three cards on one idea, in words too different for the clusters.
     cards = _cards(user, notebook, EMOTION, 'hard')
     _use(monkeypatch, _Grouper({'groups': [{'label': 'Emotion-led design', 'cards': [1, 2, 3]}]}))
 
@@ -116,7 +105,6 @@ def test_cards_the_words_miss_are_grouped_by_meaning(client, user, notebook, mon
 
 def test_a_muddled_grouping_still_lists_every_card_once(client, user, notebook, monkeypatch):
     cards = _cards(user, notebook, EMOTION, 'hard')
-    # Card 2 twice, card 3 never, a card that does not exist, a group with no name.
     _use(monkeypatch, _Grouper({'groups': [{'label': 'A', 'cards': [1, 2]},
                                            {'label': '', 'cards': [2, 9]}]}))
 
@@ -157,7 +145,7 @@ def test_a_replaced_card_stays_forgotten_through_its_variant(client, user, noteb
     ids = {i for g in _groups(client) for i in g['card_ids']}
 
     assert variant.id in ids
-    assert phones[0].id not in ids   # archived; the variant stands in for it
+    assert phones[0].id not in ids
 
 
 def test_only_my_own_reviews_count(client, other_client, user, notebook):
@@ -168,15 +156,13 @@ def test_only_my_own_reviews_count(client, other_client, user, notebook):
 
 def test_a_failed_grouping_is_tried_again_next_time(client, user, notebook, monkeypatch):
     cards = _cards(user, notebook, EMOTION, 'hard')
-    _groups(client)    # no provider: one card per group, and nothing remembered
+    _groups(client)
 
     _use(monkeypatch, _Grouper({'groups': [{'label': 'Emotion-led design', 'cards': [1, 2, 3]}]}))
     groups = _groups(client)
 
     assert [set(g['card_ids']) for g in groups] == [{c.id for c in cards}]
 
-
-# ---- by notebook ---------------------------------------------------------------
 
 def test_groups_are_listed_under_their_notebook_most_forgotten_first(client, user, notebook):
     from notebooks.models import Notebook
@@ -201,7 +187,7 @@ def test_cards_of_two_notebooks_never_share_a_group(client, user, notebook, monk
     other = Notebook.objects.create(user=user, title='Copy')
     make_source(other, 'Phones again')
     _cards(user, notebook, PHONES[:2], 'hard')
-    _cards(user, other, PHONES[2:] + [PHONES[0]], 'hard')   # same idea, other notebook
+    _cards(user, other, PHONES[2:] + [PHONES[0]], 'hard')
 
     for nb in _notebooks(client):
         ids = {i for g in nb['groups'] for i in g['card_ids']}

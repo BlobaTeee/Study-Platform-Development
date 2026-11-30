@@ -1,11 +1,3 @@
-"""Dự báo trí nhớ: how many studied cards will still be remembered on test day.
-
-Per notebook, from each card's review history, FSRS gives the chance it is recalled now and on the day of the
-next planned test (a week ahead when none is planned). It also picks the
-cards whose review today would raise that the most, and says what the count
-would become. Cards never studied are counted apart: there is nothing to
-forecast for them.
-"""
 from datetime import timedelta
 
 import pytest
@@ -69,8 +61,6 @@ def test_counts_add_up_over_the_cards(client, user, notebook):
 
     assert nb['studied'] == 10 and nb['unseen'] == 1
     assert nb['now'] > nb['at_exam']
-    # The cards to review are the ones a review today helps most by test day,
-    # and reviewing them raises the count.
     suggested = set(nb['suggestion']['card_ids'])
     assert suggested and suggested <= {c.id for c in weak + strong}
     assert nb['suggestion']['at_exam'] > nb['at_exam']
@@ -79,9 +69,9 @@ def test_counts_add_up_over_the_cards(client, user, notebook):
 def test_the_suggestion_is_the_cards_a_review_helps_most(user, notebook):
     from study_sessions.forecast import forecast
     from study_sessions.views import studiable_cards
-    fading = _card(user, notebook, 'Fading?')          # learned once, two weeks ago
+    fading = _card(user, notebook, 'Fading?')
     _review(user, fading, 'good', days_ago=14)
-    fresh = _card(user, notebook, 'Fresh?')            # well practised, reviewed today
+    fresh = _card(user, notebook, 'Fresh?')
     for d in (30, 10, 0):
         _review(user, fresh, 'good', days_ago=d)
 

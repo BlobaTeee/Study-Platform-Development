@@ -1,9 +1,7 @@
-"""Generation is metered per user; everything else is not, or barely."""
 import pytest
 
 from studyplatform.throttling import GenerationRateThrottle
 
-# The allowance as deployed; a local .env may lift it for a demo.
 LIMIT = 30
 
 
@@ -15,9 +13,6 @@ pytestmark = pytest.mark.django_db
 
 
 def _generate(client, notebook):
-    # An empty selection is refused by the view body (400), which is what
-    # makes this a cheap way to spend the allowance: the throttle runs before
-    # the body, so every one of these counts, and none touches a provider.
     return client.post(f'/api/notebooks/notebooks/{notebook.id}/generate_flashcards/',
                        {'source_ids': []}, format='json')
 
@@ -62,8 +57,6 @@ def test_the_allowance_is_per_user(client, other_user, notebook):
     theirs = APIClient(HTTP_HOST='localhost')
     theirs.force_authenticate(other_user)
 
-    # Their first call: not throttled (404, since the notebook isn't theirs —
-    # which is a body response, so the throttle let it through).
     assert _generate(theirs, notebook).status_code == 404
 
 
@@ -76,7 +69,6 @@ def test_the_refusal_says_when_in_minutes(client, notebook):
 
 
 def test_a_request_the_ai_could_not_serve_is_given_back(client, notebook, monkeypatch):
-    """Retrying through an overload does not use up the allowance."""
     from exercises.services import problems
     from exercises.services.common import PracticeUnavailable
 
@@ -86,7 +78,7 @@ def test_a_request_the_ai_could_not_serve_is_given_back(client, notebook, monkey
     for _ in range(LIMIT + 3):
         res = client.post('/api/exercises/own-set/', {'texts': ['Câu 1. Tính diện tích hình vuông có cạnh bằng 3 cm.']}, format='json')
         assert res.status_code == 503
-    assert _generate(client, notebook).status_code == 400       # still allowed
+    assert _generate(client, notebook).status_code == 400
 
 
 def test_off_lifts_the_allowance(client, notebook, monkeypatch):
@@ -99,9 +91,6 @@ def test_off_lifts_the_allowance(client, notebook, monkeypatch):
 
 
 def test_clicking_through_a_set_is_not_told_its_ai_ran_out(client, user, notebook, monkeypatch):
-    """The general per-minute limit says to slow down; only the AI allowance
-    speaks of AI requests (a student clicking "next" was told their AI was
-    used up, 2026-11-25)."""
     from rest_framework.throttling import UserRateThrottle
     from exercises.models import Exercise
     monkeypatch.setattr(UserRateThrottle, 'rate', '3/min', raising=False)

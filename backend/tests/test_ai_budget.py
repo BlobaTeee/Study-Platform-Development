@@ -1,10 +1,3 @@
-"""Lượt gọi AI là thứ có hạn: gói miễn phí cho mỗi model 20 lượt một ngày.
-
-Making a deck or a quiz sends the document's passages in one request rather
-than one request per passage. The coverage is the same; the cost is a
-third. `GENERATE_CALLS` raises it again where requests are plentiful and
-parallel answers are worth more than the quota.
-"""
 import re
 
 import pytest
@@ -61,7 +54,7 @@ def _post(client, nb, source, what):
 @pytest.mark.parametrize('what', ['flashcards', 'quiz'])
 def test_making_a_deck_or_quiz_is_one_request(client, lecture, counter, what):
     nb, source = lecture
-    assert len(_document_chunks([source])) > 1      # a document long enough to split
+    assert len(_document_chunks([source])) > 1
 
     _post(client, nb, source, what)
 

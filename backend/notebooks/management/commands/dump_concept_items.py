@@ -1,12 +1,3 @@
-"""Dump one account's concepts and items for the knowledge map notebook.
-
-The notebooks run on `.venv`, which has no Django, so this writes what
-`10_knowledge_map.ipynb` needs to one JSON file: per notebook, the key points
-as they are before merging, the merged concepts, the cards, questions and
-problems to attach, and the links already found. Read-only.
-
-    python manage.py dump_concept_items --email studyflow.demo@gmail.com
-"""
 from __future__ import annotations
 
 import json

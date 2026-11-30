@@ -1,4 +1,3 @@
-"""Nhóm chat: một nhóm là một nhóm, không phải một sổ tay."""
 import pytest
 
 from notebooks.models import ChatGroup, ChatGroupMember, GroupMessage
@@ -24,7 +23,6 @@ def test_a_group_is_created_with_its_maker_inside(client, user, other_user, shar
 
 
 def test_only_people_you_share_a_notebook_with_can_be_added(client, other_user, notebook):
-    # `notebook` is private, so the two have nothing in common.
     res = _create(client, 'Nhóm lạ', [other_user.id])
     assert res.status_code == 400
     assert ChatGroup.objects.count() == 0
@@ -61,7 +59,6 @@ def test_the_overview_lists_groups_not_notebooks(client, user, other_user, share
     assert body['groups'][0]['name'] == 'Nhóm ôn thi'
     assert body['groups'][0]['members'] == 2
     assert body['groups'][0]['last']['body'] == 'câu cuối'
-    # The people list is still whoever you share study material with.
     assert [p['user_id'] for p in body['people']] == [other_user.id]
 
 

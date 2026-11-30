@@ -1,4 +1,3 @@
-"""Who may see and change a notebook once it is shared."""
 import pytest
 
 from notebooks.models import Notebook, NotebookMember
@@ -20,7 +19,7 @@ def test_a_member_sees_the_notebook_in_their_list(client, user, other_user, note
     assert notebook not in notebooks_for(other_user)
     NotebookMember.objects.create(notebook=notebook, user=other_user, role='member')
     assert notebook in notebooks_for(other_user)
-    assert notebook in notebooks_for(user)          # the owner still sees it
+    assert notebook in notebooks_for(user)
 
 
 def test_only_the_owner_manages_the_notebook(client, user, other_user, notebook):
@@ -34,8 +33,8 @@ def test_an_item_can_be_edited_by_whoever_made_it_or_by_the_owner(user, other_us
     card = Flashcard.objects.create(user=other_user, notebook=notebook, question='q', answer='a')
     NotebookMember.objects.create(notebook=notebook, user=other_user, role='member')
 
-    assert can_edit_item(card, other_user) is True      # its author
-    assert can_edit_item(card, user) is True            # the notebook's owner
+    assert can_edit_item(card, other_user) is True
+    assert can_edit_item(card, user) is True
     from django.contrib.auth import get_user_model
     stranger = get_user_model().objects.create_user(username='stranger')
     assert can_edit_item(card, stranger) is False

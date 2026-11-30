@@ -1,10 +1,3 @@
-"""Translating must not hold up the rest of the API.
-
-Under ASGI (uvicorn), Django runs every synchronous view on one shared
-thread, one request at a time. A translation takes seconds (longer when the
-model loads), so while a page waited for one, everything else queued
-behind it: generating flashcards or a quiz seemed to take forever.
-"""
 import asyncio
 import threading
 import time

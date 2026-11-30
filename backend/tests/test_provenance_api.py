@@ -1,6 +1,3 @@
-"""A generated question remembers the passage it came from; a sitting
-freezes it; the review hands it back so a wrong answer points at the
-exact place to reread."""
 import pytest
 
 from notebooks.models import Notebook
@@ -14,8 +11,6 @@ GENES = ' '.join(f'Genetics sentence {i} about DNA and RNA.' for i in range(30))
 
 
 class _EchoProvider:
-    """Answers with a question whose text quotes the excerpt it was given, so
-    the test can tell which chunk each question came from."""
     name = 'stub'
     def generate_json(self, prompt):
         excerpt = prompt.split('Excerpt:\n', 1)[1].strip()
@@ -92,7 +87,7 @@ def test_the_review_survives_the_source_being_deleted(client, user, two_docs):
 
     row = client.post(f'/api/quizzes/mock-tests/{test_id}/submit/', {}, format='json').json()['paper'][0]
     assert row['source'] is None
-    assert row['source_excerpt'].startswith('Passage')     # the passage outlives the file
+    assert row['source_excerpt'].startswith('Passage')
 
 
 def test_a_question_without_provenance_reviews_as_before(client, user, two_docs):

@@ -19,22 +19,12 @@ from . import insights
 
 
 def _review_tallies(user):
-    """Per-card correct/incorrect counts from the user's own review record.
-
-    Flashcard.correct_count and .incorrect_count look like the obvious source
-    but nothing writes to them; CardReview rows are what self-grading produces.
-    """
     return insights.tally_reviews(
         list(CardReview.objects.filter(user=user).values('flashcard_id', 'result'))
     )
 
 
 def _sources_by_flashcard(user):
-    """Flashcard id -> ids of the sources it was generated from.
-
-    One query over the through table for the whole collection, instead of a
-    prefetch per card; the analytics page reads every card the user has.
-    """
     by_card: dict[int, list[int]] = {}
     for card_id, source_id in (Flashcard.sources.through.objects
                                .filter(flashcard__user=user)
@@ -44,11 +34,6 @@ def _sources_by_flashcard(user):
 
 
 def _questions_with_sources(user):
-    """Every question the user owns as {'id', 'source_ids'}, one query.
-
-    `values('id', 'quiz__sources')` yields one row per (question, source) and
-    a row with `None` for a quiz with no sources, so rows are folded here.
-    """
     by_question: dict[int, list[int]] = {}
     for row in Question.objects.filter(quiz__user=user).values('id', 'quiz__sources'):
         ids = by_question.setdefault(row['id'], [])
@@ -58,12 +43,6 @@ def _questions_with_sources(user):
 
 
 def _exams_first(exam_days, cards, schedule, today):
-    """Every test this week whose notebook the queue is putting first.
-
-    Soonest first. Several subjects can share a day, so this is a list. A
-    notebook is only named when it has cards to study now: "Biology goes first"
-    means nothing when Biology owes nothing.
-    """
     studiable_now = {c['notebook_id'] for c in cards
                      if schedule.get(c['id']) is None or schedule[c['id']] <= today}
     named = sorted((days, nb) for nb, days in exam_days.items() if nb in studiable_now)
@@ -75,13 +54,6 @@ def _exams_first(exam_days, cards, schedule, today):
 
 
 class AnalyticsViewSet(viewsets.ViewSet):
-    """Read-only study insights computed from the user's own activity.
-
-    Everything here derives from what the user actually did: their cards, their
-    review history, their documents. The previous taxonomy-backed recommender
-    and learning path were removed — they could only suggest topics from a fixed
-    5-subject STEM list, which does not match real uploaded documents.
-    """
     permission_classes = [permissions.IsAuthenticated]
 
     @action(detail=False, methods=['get'])
@@ -90,9 +62,6 @@ class AnalyticsViewSet(viewsets.ViewSet):
         completed = QuizAttempt.objects.filter(user=user, is_completed=True)
         avg_quiz_score = completed.aggregate(avg=Avg('score'))['avg']
 
-        # Archived originals are replaced 1-for-1 by regeneration, not a net
-        # addition, so counting them would inflate the lifetime total by one
-        # per regeneration and disagree with the flashcards list page.
         flashcards = Flashcard.objects.filter(user=user, archived=False)
         reviews_qs = CardReview.objects.filter(user=user)
         correct = reviews_qs.filter(result__in=insights.CORRECT_RESULTS).count()
@@ -114,25 +83,14 @@ class AnalyticsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['get'])
     def recommendations(self, request):
-        """How much study is owed now, and which documents you're weakest on.
-
-        Question text is never fetched here, let alone returned: this endpoint
-        reports on the schedule, and the study page is the only place a prompt
-        should be seen.
-        """
         user = request.user
 
         by_card = _sources_by_flashcard(user)
         cards = insights.attach_review_counts(
-            # Archived originals keep their old next_review_date forever, so an
-            # unfiltered count here would drift from due_today's own filtered
-            # queryset and never come back into agreement.
             [{'id': c['id'], 'source_ids': by_card.get(c['id'], [])}
              for c in Flashcard.objects.filter(user=user, archived=False).values('id')],
             _review_tallies(user),
         )
-        # Mastery is reported per notebook: a source's id is what the study
-        # items are tagged with, so the lookup goes source -> notebook here.
         source_to_notebook = dict(
             Source.objects.filter(notebook__user=user).values_list('id', 'notebook_id')
         )
@@ -140,35 +98,21 @@ class AnalyticsViewSet(viewsets.ViewSet):
             Notebook.objects.filter(user=user).values_list('id', 'title')
         )
 
-        # How much is owed comes from the SM-2 schedule the reviews built, so
-        # this page and the study page cannot disagree about what is due. Counts
-        # only: naming the cards here would show their questions minutes before
-        # they are graded, inflating the grade and skewing the schedule.
         schedule = scheduling.latest_schedule(
             list(CardReview.objects.filter(user=user).latest_per_card()
                  .values('flashcard_id', 'next_review_date', 'review_date'))
         )
         today = timezone.localdate()
-        # Counted over exactly the cards the study queue offers — shared
-        # notebooks included. Counting only the user's own cards made a member's
-        # dashboard say 0 while the study page handed them cards to review.
         queue_cards = list(studiable_cards(user).values('id', 'notebook_id'))
         due = scheduling.due_counts(queue_cards, schedule, today)
-        # The share for today next to the full counts: the dashboard leads with
-        # the first, so two weeks away reads "40 today" and not "312 owed".
         plan = daily.plan_for(user, queue_cards, schedule, today, timezone.now())
         due = {**due, **scheduling.todays_share(
             due, plan.budget,
             exam_new_today=sum(plan.exam_new.values()), exam_unseen=plan.exam_unseen)}
         due['exams_first'] = _exams_first(plan.exam_days, queue_cards, schedule, today)
-        # An empty queue means the schedule is working. Without a return date it
-        # reads exactly like a broken one, so the date travels with the counts.
         next_date, next_count = scheduling.next_due_batch(schedule, today)
         due = {**due, 'next_date': next_date, 'next_count': next_count}
 
-        # Per-notebook mastery draws on every mode that grades an item against a
-        # source. Flashcards alone would ignore the quiz answers on record, which
-        # are the firmer evidence of the two — they are marked, not self-reported.
         events = insights.flashcard_events(cards) + insights.quiz_events(
             _questions_with_sources(user),
             list(Answer.objects.filter(quiz_attempt__user=user)
@@ -186,12 +130,6 @@ class AnalyticsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['get'])
     def activity(self, request):
-        """The last fourteen days of study, one entry per day.
-
-        Days are the student's, not the server's: a review at 00:30 their time
-        belongs to the night they sat up for, and the reminder email already
-        speaks in their zone, so this must too.
-        """
         user = request.user
         zone = zone_for(user)
         today = timezone.now().astimezone(zone).date()
@@ -206,7 +144,6 @@ class AnalyticsViewSet(viewsets.ViewSet):
             for when, score in MockTest.objects.filter(user=user, completed_at__isnull=False)
             .values_list('completed_at', 'score')
         ]
-        # Only the window is read: older rows cannot land in any day of it.
         since = timezone.now() - timedelta(days=self.ACTIVITY_DAYS + 1)
         quizzes = [
             {'date': when.astimezone(zone).date(), 'score': score}
@@ -240,10 +177,6 @@ class AnalyticsViewSet(viewsets.ViewSet):
 
 
 def _beyond_cards(user, today) -> dict:
-    """What else is owed today besides cards, for the home page and the
-    sidebar's count (the user found "to review" meaning cards only odd,
-    2026-11-25): questions missed in quizzes, mock tests and live rounds
-    that wait to be redone, and practice problems due again."""
     from exercises.models import Exercise
     from notebooks.services.membership import notebooks_for
     from quizzes.views import _owed_question_ids

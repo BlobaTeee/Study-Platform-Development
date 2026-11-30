@@ -18,16 +18,12 @@ class QuestionSerializer(CleanGeneratedText, serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at']
 
     def validate_quiz(self, quiz):
-        # A question can only live in the caller's own quiz — otherwise an
-        # edit could plant a question in someone else's paper.
         request = self.context.get('request')
         if request is not None and quiz.user_id != request.user.id:
             raise serializers.ValidationError(_('Not your quiz.'))
         return quiz
 
     def validate(self, attrs):
-        # Editing an answer key that no option carries would make the
-        # question unanswerable; check the pair as it will be after the edit.
         options = attrs.get('options', getattr(self.instance, 'options', None))
         answer = attrs.get('correct_answer', getattr(self.instance, 'correct_answer', None))
         if options and answer is not None and answer not in options:
@@ -40,7 +36,6 @@ class QuizSerializer(serializers.ModelSerializer):
     questions = QuestionSerializer(many=True, read_only=True)
     topic_name = serializers.CharField(source='topic.name', read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
-    # Read-only: provenance is set by generation, never claimed by a client.
     source_ids = serializers.PrimaryKeyRelatedField(
         source='sources', many=True, read_only=True)
 
@@ -86,7 +81,6 @@ class MockTestQuestionSerializer(CleanGeneratedText, serializers.ModelSerializer
     prose_fields = ()
 
     def keep_as_written(self, obj):
-        # A real paper's questions are the paper's words (exercises.services.sitting).
         return obj.mock_test.template == 'paper'
 
     """A question as it appears *during* the test — no answer, no marking.
@@ -111,15 +105,12 @@ class MockTestQuestionSerializer(CleanGeneratedText, serializers.ModelSerializer
         read_only_fields = fields
 
     def get_figures(self, obj):
-        # A real paper's figures, cut from its pages (exercises.services.sitting).
         return (obj.reference or {}).get('figures') or []
 
     def get_options(self, obj):
-        # A Part III question is typed: its options would give the answer away.
         return [] if obj.section == 'short' else obj.options
 
     def get_statements(self, obj):
-        # The statements to mark, never whether each is true.
         return [{'label': st['label'], 'text': st['text']} for st in obj.statements or []]
 
 
@@ -128,7 +119,6 @@ class MockTestQuestionReviewSerializer(CleanGeneratedText, serializers.ModelSeri
     prose_fields = ('explanation', 'ai_explanation')
 
     def keep_as_written(self, obj):
-        # A real paper's questions are the paper's words (exercises.services.sitting).
         return obj.mock_test.template == 'paper'
 
     """The same question after submission, with the marking revealed.
@@ -158,11 +148,9 @@ class MockTestQuestionReviewSerializer(CleanGeneratedText, serializers.ModelSeri
         return [{'label': st['label'], 'text': st['text'], 'answer': st['answer']} for st in obj.statements or []]
 
     def get_solution(self, obj):
-        """A written problem's model answer, shown with its marking."""
         return (obj.reference or {}).get('solution', []) if obj.section == 'written' else []
 
     def get_source(self, obj):
-        """Where to reread: null once the source is gone (the passage stays)."""
         src = obj.source
         if src is None:
             return None
@@ -182,7 +170,6 @@ class MockTestSerializer(serializers.ModelSerializer):
         read_only_fields = ['started_at', 'completed_at', 'score', 'paper']
 
     def get_notebook_title(self, obj):
-        # A real paper has no notebook; its own name stands in.
         return obj.notebook.title if obj.notebook_id else obj.paper_title
 
 
@@ -194,28 +181,12 @@ class PlannedTestSerializer(serializers.ModelSerializer):
         fields = ['id', 'notebook', 'notebook_title', 'scheduled_for',
                   'question_count', 'duration_minutes', 'reminder_lead_hours',
                   'reminder_sent_at', 'mock_test', 'sat_at', 'created_at']
-        # sat_at read-only and exposed: it's how the UI tells a plan that has
-        # already been turned into a sitting from one that hasn't, without
-        # trusting mock_test alone (mock_test is SET_NULL and reverts to NULL
-        # if that sitting is later deleted; sat_at does not).
         read_only_fields = ['reminder_sent_at', 'mock_test', 'sat_at', 'created_at']
         extra_kwargs = {
-            # Same wording as validate_notebook's rejection below, on purpose
-            # — see that method's comment for why the two must read alike.
             'notebook': {'error_messages': {'does_not_exist': 'Notebook not found.'}},
         }
 
     def validate_notebook(self, value):
-        # The field's own queryset (Notebook.objects.all(), via the FK)
-        # only proves the id exists *somewhere* — not that it's this user's.
-        # Without this check a student could POST another user's notebook
-        # id and plan a test against it (an IDOR): the notebook's title
-        # would then leak back through `notebook_title` here and again in
-        # the reminder email sent later. Rejecting with the exact same
-        # message as "no such notebook" (rather than something like "not
-        # your notebook") is deliberate: telling the two apart would let
-        # this field be used to enumerate which notebook ids belong to
-        # other users.
         user = self.context['request'].user
         if value.user_id != user.id:
             raise serializers.ValidationError(_('Notebook not found.'))

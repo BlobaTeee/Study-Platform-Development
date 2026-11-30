@@ -1,4 +1,3 @@
-"""Figures cut from an exam page and kept with the practice problem."""
 import base64
 import io
 
@@ -12,7 +11,6 @@ pytestmark = pytest.mark.django_db
 
 
 def _page():
-    """A 'page': white, with a black square at x 200-400, y 500-700 (thousandths)."""
     image = Image.new('RGB', (1000, 1000), 'white')
     ImageDraw.Draw(image).rectangle((200, 500, 400, 700), fill='black')
     out = io.BytesIO()
@@ -30,14 +28,14 @@ def test_boxes_keep_order_and_drop_nonsense():
     boxes = figures.boxes_of(item)
     assert boxes[0] == (1, (0.5, 0.2, 0.7, 0.4))
     assert boxes[1] is None and boxes[2] is None
-    assert boxes[3] == (2, (0.0, 0.0, 1.0, 1.0))        # clamped to the page
+    assert boxes[3] == (2, (0.0, 0.0, 1.0, 1.0))
 
 
 def test_a_figure_is_cut_from_a_photo_with_a_thin_margin():
     [[url]] = figures.cut(_page(), 'image/png', [[(1, (0.5, 0.2, 0.7, 0.4))]])
     image = _decode(url)
     assert url.startswith('data:image/png;base64,')
-    assert 200 < image.width <= 212 and 200 < image.height <= 208    # the square, fitted, plus a thin margin
+    assert 200 < image.width <= 212 and 200 < image.height <= 208
     assert image.getpixel((image.width // 2, image.height // 2)) == (0, 0, 0)
 
 
@@ -69,8 +67,6 @@ def test_reading_a_photo_returns_its_figures(client, monkeypatch):
 
 
 def test_a_box_the_text_has_no_tag_for_is_dropped(client, monkeypatch):
-    """A table copied as text also got a box, which landed on the next
-    question's lines; shown and sent along, it mixed the two questions up."""
     class Reader:
         def generate_json_from_images(self, prompt, images):
             assert 'never a figure' in prompt
@@ -83,12 +79,10 @@ def test_a_box_the_text_has_no_tag_for_is_dropped(client, monkeypatch):
                       format='multipart')
     [question] = res.json()['questions']
     assert question['figures'] == []
-    assert '\nb) Fe2+' in question['text']             # lettered like the first statement
+    assert '\nb) Fe2+' in question['text']
 
 
 def test_a_figure_described_without_its_tag_is_still_shown(client, monkeypatch):
-    """The reader wrote "[Ellipse with ...]" for a paper's drawing, with its
-    box but no "Figure 1:", and the test showed only the words (2026-11-26)."""
     class Reader:
         def generate_json_from_images(self, prompt, images):
             return {'found': True, 'questions': [{'label': 'Câu 20', 'instruction': '',
@@ -138,7 +132,7 @@ def test_a_set_keeps_each_problems_figures(client, monkeypatch):
     class Model:
         def generate_json_from_images(self, prompt, images):
             assert 'keep each such tag exactly as\nwritten' in prompt
-            assert len(images) == 1        # the cut figure; the broken one is not sent
+            assert len(images) == 1
             return {'problems': [one, one]}
     monkeypatch.setattr('notebooks.services.ai_provider.get_ai_provider', lambda: Model())
     texts = ['Công thức cấu tạo sau có trong thành phần chính của chất nào? [Figure 1: mạch carbon]'] * 2
@@ -150,12 +144,7 @@ def test_a_set_keeps_each_problems_figures(client, monkeypatch):
     assert client.get(f'/api/exercises/{first.id}/').json()['figures'] == first.figures
 
 
-# ---- a rough box moved onto the pictures placed on a PDF page ---------------------------
-
 def _pdf_with_picture():
-    """A 1000 x 1000 pt page with a 2 x 2 picture drawn at x 200-600, y 300-400
-    from the top (in shares: ymin .3, xmin .2, ymax .4, xmax .6), and a
-    full-page picture as a scan would have."""
     stream = b'q 1000 0 0 1000 0 0 cm /Scan Do Q q 400 0 0 100 200 600 cm /Fig Do Q'
     image = b'<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray ' \
             b'/BitsPerComponent 8 /Length 4 >>\nstream\n\x00\xff\xff\x00\nendstream'
@@ -184,21 +173,17 @@ def test_pictures_placed_on_a_pdf_page_are_found():
 
 
 def test_a_rough_box_moves_onto_the_picture_it_covers():
-    """The box took in the question's line above and cut off the right end."""
     pictures = figures.placed_pictures(_pdf_with_picture(), {1})[1]
     assert figures._snap((0.25, 0.15, 0.45, 0.5), pictures) == pytest.approx((0.3, 0.2, 0.4, 0.6))
 
 
 def test_a_box_around_something_else_keeps_its_own_shape():
     pictures = figures.placed_pictures(_pdf_with_picture(), {1})[1]
-    assert figures._snap((0.6, 0.1, 0.9, 0.9), pictures) is None     # a drawing; only the scan is there
-    assert figures._snap((0.0, 0.0, 1.0, 1.0), [(0.3, 0.2, 0.31, 0.21)]) is None   # a speck in a big box
+    assert figures._snap((0.6, 0.1, 0.9, 0.9), pictures) is None
+    assert figures._snap((0.0, 0.0, 1.0, 1.0), [(0.3, 0.2, 0.31, 0.21)]) is None
 
 
 def test_a_figure_numbered_across_the_paper_is_still_shown(client, monkeypatch):
-    """The reader numbered a question's only figure [Figure 2: ...], counting
-    the paper's figures, so figures[1] was looked for, not found, and the
-    test showed only the words (2026-11-27)."""
     class Reader:
         def generate_json_from_images(self, prompt, images):
             return {'found': True, 'questions': [{'label': 'Câu 4', 'instruction': '', 'kind': 'choice',
@@ -216,11 +201,7 @@ def test_a_figure_numbered_across_the_paper_is_still_shown(client, monkeypatch):
     assert len(question['figures']) == 2 and all(f.startswith('data:image/png') for f in question['figures'])
 
 
-# ---- a rough box fitted to the ink on a scanned page --------------------------------------
-
 def _scanned_page():
-    """A 1000 x 1000 'scan': a line of text at y 300-312, a figure at x 300-600,
-    y 320-560 with its label 5 px to the left, and a line of options at y 570-585."""
     image = Image.new('RGB', (1000, 1000), 'white')
     draw = ImageDraw.Draw(image)
     draw.rectangle((50, 300, 950, 312), fill='black')
@@ -234,21 +215,19 @@ def _scanned_page():
 
 
 def test_a_rough_box_on_a_scan_is_fitted_to_the_figure():
-    """The model's box rode up into the line above and cut off the figure's
-    left end, as on a scanned exam on 2026-11-27."""
     [[url]] = figures.cut(_scanned_page(), 'image/png', [[(1, (0.28, 0.34, 0.52, 0.66))]])
     image = _decode(url)
-    assert 320 <= image.width <= 335 and 240 <= image.height <= 250   # the figure and its label
+    assert 320 <= image.width <= 335 and 240 <= image.height <= 250
     top = [image.getpixel((x, 0)) for x in range(image.width)]
-    assert all(p == (255, 255, 255) for p in top)                     # not the line above
+    assert all(p == (255, 255, 255) for p in top)
 
 
 def test_a_box_on_no_clear_figure_keeps_its_own_shape():
-    image = Image.new('RGB', (1000, 1000), (90, 90, 90))           # a dark photo: ink everywhere
+    image = Image.new('RGB', (1000, 1000), (90, 90, 90))
     out = io.BytesIO()
     image.save(out, 'PNG')
     [[url]] = figures.cut(out.getvalue(), 'image/png', [[(1, (0.5, 0.2, 0.7, 0.4))]])
-    assert 230 <= _decode(url).width <= 250                         # the box plus its margin
+    assert 230 <= _decode(url).width <= 250
 
 
 def _read(monkeypatch, client, questions):
@@ -263,8 +242,6 @@ def _read(monkeypatch, client, questions):
 
 
 def test_a_boxed_figure_the_question_points_to_is_kept_without_its_tag(client, monkeypatch):
-    """The reader boxed the graph of "Đồ thị dưới đây ..." but wrote no tag, and
-    the test showed the question with no graph (2026-11-27)."""
     [question] = _read(monkeypatch, client, [{'label': 'Câu 11', 'instruction': '', 'kind': 'choice',
                        'text': 'Đồ thị dưới đây là đồ thị của hàm số nào?',
                        'options': [{'label': 'A', 'text': '$y=x$'}, {'label': 'B', 'text': '$y=x^2$'}],
@@ -274,8 +251,6 @@ def test_a_boxed_figure_the_question_points_to_is_kept_without_its_tag(client, m
 
 
 def test_a_figure_over_a_page_break_goes_back_to_its_question(client, monkeypatch):
-    """The ellipse of Câu 5 sat at the top of the next page, and the reader
-    gave its box to Câu 6, which has no figure (2026-11-27)."""
     first, second = _read(monkeypatch, client, [
         {'label': 'Câu 5', 'instruction': '', 'text': 'Elip ... song song với trục bé như hình vẽ. Tính $S$.'},
         {'label': 'Câu 6', 'instruction': '', 'text': 'Cho hình chóp $SABCD$ có đáy là hình vuông.',

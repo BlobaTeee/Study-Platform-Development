@@ -1,10 +1,3 @@
-"""The days a student studied on, counted the way the Progress calendar
-counts them (analytics `activity`): a card graded, a quiz or mock test
-finished, a practice problem worked on, an explanation written, or a live
-question answered. The home page's streak is built from these, so the two
-never disagree about whether a day counted."""
-
-
 def study_days(user, zone) -> set:
     from exercises.models import ExerciseAttempt
     from live.models import LiveAnswer

@@ -7,10 +7,6 @@ from .writing_style import WRITING_STYLE
 
 
 def summarize_with_gemini(text: str, title: str = '') -> str:
-    """
-    Generate a short NotebookLM-style overview using Gemini.
-    Returns empty string if API key is missing or the call fails.
-    """
     if not getattr(settings, 'GEMINI_API_KEY', '') or not text.strip():
         return ''
 

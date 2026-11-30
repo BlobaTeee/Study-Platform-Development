@@ -1,9 +1,3 @@
-"""Regenerating a quiz replaces the previous one for the same selection.
-
-Flashcards already work this way (`_replace_deck`). Quizzes used to be
-appended, so every regeneration stacked another quiz on the same sources and
-the mock-test pool drew near-duplicate — and sometimes contradicting —
-questions from all of them."""
 import pytest
 
 from notebooks.services.generate import retire_previous_quizzes
@@ -76,7 +70,6 @@ def test_material_counts_names_the_live_quiz(client, user, notebook):
 
 
 def test_retired_quizzes_still_count_toward_mastery(client, user, notebook):
-    # Answers on a retired quiz are still evidence of what the student knows.
     from quizzes.models import Answer, QuizAttempt
     cells, _ = notebook.sources.order_by('id')
     retired = _quiz(user, [cells], 'retired', published=False)

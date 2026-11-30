@@ -1,4 +1,3 @@
-"""Weak concepts: what a student keeps missing, and a paper to practise it."""
 import pytest
 from django.utils import timezone
 
@@ -37,8 +36,6 @@ def _missed(user, notebook, pairs, source=None):
 def _concepts(client, notebook):
     return client.get(f'/api/quizzes/weak-concepts/?notebook={notebook.id}').json()['concepts']
 
-
-# ---- GET weak-concepts ------------------------------------------------------------
 
 def test_missed_questions_are_grouped_by_concept_biggest_first(client, user, notebook):
     phones = _missed(user, notebook, PHONES)
@@ -82,10 +79,7 @@ def test_someone_elses_notebook_is_not_found(client, other_user):
     assert client.get(f'/api/quizzes/weak-concepts/?notebook={theirs.id}').status_code == 404
 
 
-# ---- POST weak-concepts/practice ---------------------------------------------------
-
 class _Writer:
-    """A provider that writes five new questions about whatever it is asked."""
     name = 'stub'
     prompts: list[str] = []
 
@@ -153,7 +147,6 @@ def test_practice_makes_a_fresh_quiz_on_the_concept(client, user, notebook, monk
     assert set(quiz.sources.values_list('id', flat=True)) == {notebook.sources.first().id}
     assert quiz.questions.count() == 5
     assert res.json()['source_ids'] == [notebook.sources.first().id]
-    # The model is told what was missed, and given the passage to write from.
     assert PHONES[0][0] in writer.prompts[0]
     assert 'Sentence number' in writer.prompts[0]
 
@@ -170,7 +163,6 @@ def test_practising_the_same_concept_twice_reopens_the_same_quiz(client, user, n
     assert first.status_code == 201 and second.status_code == 200
     assert second.json()['quiz_id'] == first.json()['quiz_id']
     assert len(writer.prompts) == 1
-    # And the concept list now points at it.
     assert _concepts(client, notebook)[0]['practice_quiz_id'] == first.json()['quiz_id']
 
 
@@ -181,7 +173,6 @@ def test_a_practice_quiz_is_retired_once_its_concept_is_cleared(client, user, no
     key = _concepts(client, notebook)[0]['key']
     quiz_id = _practice(client, notebook, [q.id for q in phones], key=key).json()['quiz_id']
 
-    # Two right answers in a row clear every phone question from the bank.
     for _ in range(2):
         test = MockTest.objects.create(user=user, notebook=notebook, question_count=3, duration_minutes=5,
                                        completed_at=timezone.now(), score=100)

@@ -1,4 +1,3 @@
-"""Per-notebook mastery, read through the relation."""
 import pytest
 
 from flashcards.models import Flashcard
@@ -46,8 +45,8 @@ def test_a_card_from_two_sources_in_one_notebook_counts_once(client, user, noteb
 
 def test_flashcard_and_quiz_evidence_pool_into_one_score(client, user, notebook):
     cells = notebook.sources.first()
-    _card(user, notebook, [cells], grades=['good'])          # 1/1
-    _answered_question(user, [cells], correct=False)         # 0/1
+    _card(user, notebook, [cells], grades=['good'])
+    _answered_question(user, [cells], correct=False)
 
     row = _by_title(client.get(URL))['Biology']
 
@@ -86,15 +85,13 @@ def test_another_users_study_record_is_invisible(client, other_user):
     assert client.get(URL).json()['weak_notebooks'] == []
 
 
-# ---- activity: the last fourteen days --------------------------------------
-
 ACTIVITY = '/api/analytics/sessions/activity/'
 
 
 def _review_at(user, notebook, when, result='good'):
     card = Flashcard.objects.create(user=user, notebook=notebook, question='q', answer='a')
     review = CardReview.objects.create(user=user, flashcard=card, result=result)
-    CardReview.objects.filter(id=review.id).update(review_date=when)   # auto_now_add otherwise
+    CardReview.objects.filter(id=review.id).update(review_date=when)
     return review
 
 
@@ -111,8 +108,6 @@ def test_a_review_is_dated_in_the_students_zone_not_the_servers(client, user, no
     settings.TIME_ZONE = 'Asia/Ho_Chi_Minh'
     user.profile.timezone = 'Europe/London'
     user.profile.save(update_fields=['timezone'])
-    # 20:00 UTC on the 15th: 21:00 in London (still the 15th), 03:00 on the
-    # 16th in Ho Chi Minh. The student is in London.
     _review_at(user, notebook, datetime(2026, 9, 15, 20, 0, tzinfo=tz.utc))
     import analytics.views as views
     monkey_today = datetime(2026, 9, 16, 12, 0, tzinfo=tz.utc)
@@ -135,22 +130,18 @@ def test_activity_counts_mock_tests_and_summarises(client, user, notebook):
     MockTest.objects.create(user=user, notebook=notebook, question_count=5,
                             duration_minutes=10, completed_at=timezone.now(), score=40.0)
     MockTest.objects.create(user=user, notebook=notebook, question_count=5,
-                            duration_minutes=10)   # unfinished: not an event
+                            duration_minutes=10)
 
     res = client.get(ACTIVITY).json()
 
     today = res['days'][-1]
     assert (today['reviews'], today['correct'], today['accuracy']) == (2, 1, 50.0)
     assert today['mock_scores'] == [40.0]
-    # `correct` beside the rate, so a page can say "1 of 2 recalled" in plain
-    # words instead of a percentage.
     assert {k: res['summary'][k] for k in ('reviews', 'correct', 'accuracy', 'mock_tests', 'days')} == \
         {'reviews': 2, 'correct': 1, 'accuracy': 50.0, 'mock_tests': 1, 'days': 1}
 
 
 def test_activity_counts_every_kind_of_study(client, user, notebook, other_user):
-    """Quizzes, practice problems, explanations and live rounds make a day
-    studied too, not only flashcards and mock tests."""
     from django.utils import timezone
     from exercises.models import Exercise, ExerciseAttempt
     from live.models import LiveAnswer, LiveSession
@@ -159,7 +150,7 @@ def test_activity_counts_every_kind_of_study(client, user, notebook, other_user)
     now = timezone.now()
     quiz = Quiz.objects.create(user=user, title='Q')
     QuizAttempt.objects.create(quiz=quiz, user=user, is_completed=True, completed_at=now, score=80.0)
-    QuizAttempt.objects.create(quiz=quiz, user=user)   # abandoned: not counted
+    QuizAttempt.objects.create(quiz=quiz, user=user)
 
     solved = Exercise.objects.create(user=user, notebook=notebook, prompt='A')
     tried = Exercise.objects.create(user=user, notebook=notebook, prompt='B')
@@ -172,7 +163,7 @@ def test_activity_counts_every_kind_of_study(client, user, notebook, other_user)
     room = LiveSession.objects.create(notebook=notebook, host=user)
     LiveAnswer.objects.create(session=room, user=user, index=0, choice='a', is_correct=True)
     LiveAnswer.objects.create(session=room, user=user, index=1, choice='b')
-    LiveAnswer.objects.create(session=room, user=other_user, index=0, choice='a')   # not mine
+    LiveAnswer.objects.create(session=room, user=other_user, index=0, choice='a')
 
     res = client.get(ACTIVITY).json()
 
@@ -223,8 +214,6 @@ def test_activity_is_the_users_own(client, other_user):
 
 
 def test_the_streak_counts_any_study_and_fades_after_a_gap(client, user, notebook):
-    """The home page streak marks the same days as the Progress calendar,
-    and a run that ended weeks ago reads 0, not its old length."""
     from datetime import timedelta
     from django.utils import timezone
     from exercises.models import Exercise, ExerciseAttempt

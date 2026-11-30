@@ -62,8 +62,7 @@ class QuestionViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        # Questions of own quizzes and of quizzes in shared notebooks;
-        # `can_edit_item` gates the writes below.
+        
         return Question.objects.filter(
             Q(quiz__user=self.request.user)
             | Q(quiz__sources__notebook__in=notebooks_for(self.request.user))
@@ -191,8 +190,6 @@ class QuizAttemptViewSet(viewsets.ModelViewSet):
 
 
 def _quiz_answer_correct(question, answer) -> bool:
-    """A picked option must be the stored one; a typed missing word may be
-    off by an accent or a slip (typed_matches)."""
     from .services.paper import typed_matches
     if question.question_type == 'fill_blank':
         return typed_matches(answer, question.correct_answer)
@@ -200,27 +197,12 @@ def _quiz_answer_correct(question, answer) -> bool:
 
 
 def _top_up_pool(user, notebook, source_ids, pool, requested):
-    """Generate questions until the notebook can fill the paper, or we stop.
-
-    Returns (pool, generated_any). Never raises: a paper that cannot be topped
-    up is still a paper, and a student pressing "start" must not be met with a
-    provider error. Every failure path leaves the pool exactly as it was.
-
-    Generated questions are written as an ordinary Quiz tagged to these
-    sources, so they are not private to this sitting — they join the pool
-    permanently and the next test starts faster for having been generated
-    here.
-    """
     import logging
     import time
 
     from notebooks.services.generate import generate_more_questions
 
     logger = logging.getLogger(__name__)
-
-    # Only documents that finished processing can be generated from;
-    # generate_quiz_for_sources raises on anything else, and one still-
-    # processing upload must not stop the others being used.
     sources = [s for s in notebook.sources.all()
                if s.status == 'ready' and s.extracted_text.strip()]
     if not sources:
@@ -246,28 +228,15 @@ def _top_up_pool(user, notebook, source_ids, pool, requested):
             generate_more_questions(sources, user, want, asked, round_no=rounds - 1,
                                     max_count=TOPUP_PER_ROUND)
         except Exception as exc:  # noqa: BLE001
-            # Includes the provider being down, a quota refusal, and documents
-            # too thin to generate from. All of them mean "no more questions
-            # today", not "the student cannot sit a test".
             logger.warning('Mock test top-up generation failed: %s', exc)
             break
         generated_any = True
-        # Re-resolved rather than appended: this is the same function the
-        # paper is built from, so a question that does not show up here would
-        # not have been sampled anyway, and counting it would make the loop
-        # think it had made progress it had not.
         pool = _question_pool(user, source_ids)
 
     return pool, generated_any
 
 
 def _question_pool(user, source_ids):
-    """Every question generated from this notebook's documents, each with the
-    subset of those documents it came from.
-
-    Filtering and reading `quiz__sources` in the same query reuses one join,
-    so the ids that come back are only the selected ones.
-    """
     if not source_ids:
         return []
     pool: dict[int, list[int]] = {}
@@ -282,14 +251,6 @@ def _question_pool(user, source_ids):
 
 
 def _source_accuracy(user, source_ids):
-    """How well the user has answered questions from this notebook's own
-    documents so far — the weighting has no use for accuracy on unrelated
-    material, so this is scoped rather than pulling the user's whole history.
-
-    One row per (answer, source): an answer to a question drawn from two of
-    the selected documents counts for each, which is what `source_accuracy`
-    expects.
-    """
     if not source_ids:
         return {}
     rows = [
@@ -302,11 +263,6 @@ def _source_accuracy(user, source_ids):
 
 
 def _owed_question_ids(user, notebook) -> set[int]:
-    """The notebook's questions this student has missed and not yet cleared
-    (see services.mistakes for the rule). Evidence is every graded answer in
-    a quiz attempt, a submitted mock test or a live round; a mock-test row is
-    dated by the sitting, since a skipped question has no answered_at of its own.
-    """
     from .services.mistakes import owed_question_ids
     in_notebook = {'question__quiz__sources__notebook': notebook}
     quiz_events = (Answer.objects
@@ -344,14 +300,6 @@ class MistakeBankView(APIView):
 
 
 class MistakeRedoView(APIView):
-    """Redoing one notebook's missed questions like a quiz, one at a time
-    with the answer right after, not as a timed mock test (the user found
-    the test oddly formal for going over mistakes, 2026-11-25).
-
-    GET ?notebook=: the owed questions, without their answers, so the list
-    is still no crib sheet. POST {notebook, question_id, answer}: marks one,
-    records it as quiz evidence for the mistake bank, and says whether it
-    has now left the bank (two right in a row)."""
     permission_classes = [permissions.IsAuthenticated]
 
     def _notebook(self, request, raw):
@@ -398,8 +346,6 @@ class MistakeRedoView(APIView):
 
 
 class MistakeSummaryView(APIView):
-    """How many questions each notebook still owes, for the review list on
-    the Progress page. Notebooks with nothing owed are left out."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -576,14 +522,7 @@ def _mark_exam_row(row) -> None:
 
 
 def _exam_paper(user, notebook, source_ids, tpl):
-    """The rows of an exam-shaped paper (services/exam.py), in part order, and
-    what fell short: ([row fields], {"missing": [kinds], "generated": bool}).
-
-    Parts I and III come from the multiple-choice bank (III only from
-    questions whose answer is short enough to type); Part II from the
-    notebook's true/false items, written by the model when there are too few;
-    Part IV from the student's practice problems on this notebook, one made
-    when there is none."""
+    
     import random
     from exercises.models import Exercise
     from exercises.services import problems as practice
@@ -658,20 +597,14 @@ class MockTestViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'head', 'options']
 
     def get_queryset(self):
-        # No `paper__question`: the serializers now read straight off
-        # MockTestQuestion's own denormalised columns, so following the FK to
-        # Question would just be an unused join (and one that skips rows
-        # whose question has since gone NULL, which must render as normally
-        # as any other).
+        
         return (MockTest.objects.filter(user=self.request.user)
                 .select_related('notebook')
                 .prefetch_related('paper'))
 
     @action(detail=False, methods=['get'])
     def unfinished(self, request):
-        """Sittings started and not handed in whose time is not up: the
-        mock-test page offers to carry on with them, so leaving the page
-        mid-paper no longer loses it (2026-11-26). Newest first."""
+        
         from django.utils import timezone
         now = timezone.now()
         open_ = (MockTest.objects.filter(user=request.user, completed_at__isnull=True)
@@ -925,14 +858,7 @@ class MockTestViewSet(viewsets.ModelViewSet):
             return self._submit_exam(test)
 
         with transaction.atomic():
-            # Re-fetch under select_for_update() and re-check completed_at:
-            # without the lock, two simultaneous requests could both read
-            # completed_at as unset above and both proceed to grade. The
-            # second request to reach this line now blocks until the first
-            # commits, then sees completed_at already set and short-circuits
-            # instead of re-grading. (Grading happens to be idempotent — it's
-            # a pure function of the already-stored answers — but doing it
-            # twice is still redundant database work the lock avoids.)
+           
             test = MockTest.objects.select_for_update().get(pk=test.pk)
             if test.completed_at:
                 return Response(self._review(test))

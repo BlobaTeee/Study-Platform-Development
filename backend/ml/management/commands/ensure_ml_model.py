@@ -1,11 +1,3 @@
-"""Ensure the answer-scorer artifact exists — run as a deploy/build step.
-
-The model (answer_scorer.joblib) is gitignored and regenerable, so a fresh
-deploy has no artifact. This trains it from the committed processed datasets
-(datasets/processed/sciq.parquet) if it is missing. Idempotent; use --force to
-retrain unconditionally (e.g. after a scikit-learn upgrade).
-"""
-
 from django.core.management.base import BaseCommand
 
 

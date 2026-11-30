@@ -1,17 +1,3 @@
-"""The answer key printed in a Word paper or a PDF with text, read straight
-from the file.
-
-On 2026-11-24 the model, reading the pages as pictures, got 7 of 28 answers
-of a real paper wrong: the key is a 22-column table of one-letter cells, and
-it misread some and worked others out itself (-0,74 where the paper prints
--0,7). A Word file has the table as text, so it is read here, exactly, and
-the model's reading is only a hint (see photo.read_problems).
-
-A key is a header row of question numbers ("1 2 3 …", "1a 1b … 4d") over a
-row of answers, or a column of numbers beside a column of answers. Numbers
-that start again at 1, or switch between "3" and "3a", begin the next part:
-the keys of a three-part paper are three runs, matched to its parts in order.
-"""
 import io
 import re
 
@@ -26,8 +12,6 @@ def _cells(row) -> list[str]:
 
 
 def _heads(cells: list[str]):
-    """[(number, letter or ''), ...] when every cell is a question number,
-    a leading "Câu"/"Đáp án" cell aside; else None."""
     if cells and _LABEL.match(cells[0]) and not _HEAD.match(cells[0]):
         cells = cells[1:]
     heads = [_HEAD.match(c) for c in cells]
@@ -51,7 +35,6 @@ def _pairs_of(table) -> list[tuple[tuple[int, str], str]]:
         i += 2
     if pairs:
         return pairs
-    # Upright: "1 | B" on each row, under an optional "Câu | Đáp án".
     for cells in rows:
         if len(cells) == 2 and (m := _HEAD.match(cells[0])) and cells[1]:
             pairs.append(((int(m.group(1)), (m.group(2) or '').lower()), cells[1]))
@@ -59,8 +42,6 @@ def _pairs_of(table) -> list[tuple[tuple[int, str], str]]:
 
 
 def _runs(pairs) -> list[dict]:
-    """The pairs cut into one run per part: {number: answer}, a true/false
-    part's answer being {letter: bool}."""
     runs, last = [], None
     for (number, letter), value in pairs:
         kind = 'tf' if letter else 'one'
@@ -79,8 +60,6 @@ def _runs(pairs) -> list[dict]:
 
 
 def key_from_docx(data: bytes) -> list[dict]:
-    """The paper's key as runs, one per part, in order; [] when it has none
-    this can read."""
     try:
         from docx import Document
         document = Document(io.BytesIO(data))
@@ -94,31 +73,21 @@ def key_from_docx(data: bytes) -> list[dict]:
 
 _KEY_HEADING = re.compile(r'(đáp\s*án|answer\s*key)', re.I)
 _DIGITS = re.compile(r'^\d{1,2}$')
-_ROW_SLACK = 2.0          # points: fragments this close in height are one line
-_LONG = 8                 # a fragment longer than this is prose, not a key cell
+_ROW_SLACK = 2.0
+_LONG = 8
 
 
 def key_from_pdf(data: bytes) -> list[dict]:
-    """The key of a PDF that has text (one saved from Word, not a scan),
-    read from where its words sit, as runs like key_from_docx; [] when
-    there is no "Đáp án" heading or no key under it.
-
-    Text alone is not enough: a narrow cell wraps, so 180 comes out as
-    "18" and "0" on two lines. Each cell keeps its place across the page,
-    so the pieces are put back together by column."""
     try:
         import pypdf
         reader = pypdf.PdfReader(io.BytesIO(data))
     except Exception:
         return []
-    pieces = []           # (page, -y, x, text)
+    pieces = []
     for number, page in enumerate(reader.pages):
         shown = {}
 
         def before(op, args, cm, tm):
-            # Where each show-text operator writes: pypdf hands a piece it
-            # joined to the line before over with no matrix (when the font
-            # is set before the position, as Word writes), so keep this one.
             if op in (b'Tj', b'TJ', b"'", b'"'):
                 shown['at'] = (cm, tm)
 
@@ -161,13 +130,11 @@ def _starts_table(cells) -> bool:
 
 
 def _blocks(rows):
-    """The rows of each key table: from a row of question numbers to the
-    row before the next one, or before the first line of prose."""
     blocks = []
     for page, neg_y, cells in rows:
         if any(len(t) > _LONG for _, t in cells):
             if blocks:
-                break         # prose after the key: it is over
+                break
             continue
         if _starts_table(cells):
             blocks.append([(page, neg_y, cells)])
@@ -177,10 +144,6 @@ def _blocks(rows):
 
 
 def _block_pairs(block):
-    """((number, letter), answer) for each column of one key table. The
-    columns are the x positions of its pieces; a column reads down: its
-    number, a lower-case letter under it for a true/false statement, then
-    its answer, wrapped pieces joined."""
     first = sorted(x for x, _ in block[0][2])
     gaps = [b - a for a, b in zip(first, first[1:])] or [20.0]
     slack = max(2.0, min(8.0, 0.35 * min(gaps)))
@@ -210,9 +173,6 @@ _NUMBER = re.compile(r'(\d{1,2})\s*$')
 
 
 def apply_key(questions: list[dict], parts: list[str], runs: list[dict]) -> bool:
-    """Each question's answer from the key, by its part and number. Used only
-    when the key has one run per part (a one-part paper: one run), so a key
-    that does not fit the paper is never half-applied. True when applied."""
     names = []
     for part in parts:
         if part not in names:

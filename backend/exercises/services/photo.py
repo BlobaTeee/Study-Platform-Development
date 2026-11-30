@@ -1,20 +1,3 @@
-"""A photographed problem, or a file of them, read into text for the student to check.
-
-A photo or a PDF goes to the model as it is, so a scanned page reads like a
-photo. A Word file is turned into a PDF by LibreOffice when it is installed,
-so its ChemDraw and MathType objects (Windows metafiles the model cannot
-read) arrive drawn as on paper. Without LibreOffice its text is taken out
-here, in reading order, with each picture the model can read sent alongside
-and marked [Figure n] where it stands.
-
-One request reads the photo, giving each question on it separately (an exam
-page holds a dozen; the student picks one to practise); the photo itself is
-not kept. Maths comes back in LaTeX ($...$ inline, $$...$$ on its own line) so
-the page can show it as it was printed and the student can compare; a figure or table is described in
-square brackets. The text is only a draft: the student corrects it and then
-creates the problem from it as from any typed problem (problems.own_rubric),
-so a misread digit never reaches the rubric unseen.
-"""
 import re
 
 from django.conf import settings
@@ -33,9 +16,7 @@ MAX_LABEL_CHARS = 40
 MAX_INSTRUCTION_CHARS = 400
 MAX_DOCX_FIGURES = 20
 DOCX_CONVERT_SECONDS = 90
-#: The tag a figure boxed without one gets; its words show only if the picture is missing.
 LOOSE_FIGURE = 'Figure 1: hình trong đề'
-#: Smaller pictures are bullets and logos, not figures.
 MIN_FIGURE_BYTES = 300
 
 PROMPT = """This photo or document should show problems a student wants to practise: homework, a
@@ -124,8 +105,6 @@ class NotAnImage(Exception):
 
 
 def image_type(data: bytes) -> str | None:
-    """The file's type from its first bytes (never from the file name): an
-    image, a PDF or a Word file."""
     if data[:5] == b'%PDF-':
         return 'application/pdf'
     if data[:4] == b'PK\x03\x04' and b'word/document.xml' in data[:65536]:
@@ -146,10 +125,6 @@ def max_bytes() -> int:
 
 
 def read_problems(data: bytes) -> tuple[list[dict], str]:
-    """The questions in the photo, in order, as {label, instruction, text}; maths
-    in LaTeX. The instruction is the section's (how to answer), shared by many.
-    With them, a short name for the paper, from the same request ('' when the
-    model gave none): the name a set picked from it starts with."""
     mime = image_type(data)
     if mime is None:
         raise NotAnImage(_('Use a photo (JPEG, PNG, WEBP or HEIC), a PDF or a Word file.'))
@@ -166,7 +141,7 @@ def read_problems(data: bytes) -> tuple[list[dict], str]:
         reply = ask(PROMPT, images=[(data, mime)], reading=True)
     raw = items_of(reply, 'questions')
     if not raw and reply.get('text'):
-        raw = [{'text': reply.get('text')}]        # an older reply shape: the whole photo as one
+        raw = [{'text': reply.get('text')}]
     questions, boxes, parts = [], [], []
     for item in raw[:MAX_QUESTIONS]:
         if not isinstance(item, dict):
@@ -179,15 +154,11 @@ def read_problems(data: bytes) -> tuple[list[dict], str]:
                         **_shape(item)}
             hint = printed_answer(item.get('answer'))
             if hint is not None:
-                # The key as the model read it: a hint only. Read from a
-                # picture it was wrong for 7 of 28 answers on 2026-11-24.
                 question['hint'] = hint
             questions.append(question)
             boxes.append(figures.boxes_of(item))
             parts.append(_part_name(item.get('part')))
     filled = _label_parts(questions, parts)
-    # A Word file's or a text PDF's key is read from the file itself, exactly:
-    # that is the paper's answer. A photo's stays a hint.
     if word is not None:
         answer_key.apply_key(questions, filled, answer_key.key_from_docx(word))
     elif mime == 'application/pdf':
@@ -197,14 +168,9 @@ def read_problems(data: bytes) -> tuple[list[dict], str]:
         question['text'] = _statement_letters('\n'.join([question['text'], *extra]).strip())
     if reply.get('found') is False or not questions:
         raise NoProblemInPhoto(_('No problem could be found in this photo. Try a closer, sharper photo of it.'))
-    # A Word file read as text has no pages to cut from; its figures stay described.
     cuts = figures.cut(data, mime, boxes) if mime != DOCX else [[None] * len(b) for b in boxes]
     loose = []
     for question, cut in zip(questions, cuts):
-        # [Figure n] is figures[n - 1]; None: not cut. A box the text has no
-        # tag for is dropped: on 2026-11-23 a table, copied as text, also got
-        # a box, which landed on the next question's lines; sent along to the
-        # answer key it pulled that question's statements in.
         question['text'] = figures.tag_untagged(question['text'], sum(1 for url in cut if url))
         _renumber_figures(question)
         tagged = figures.tags_in(_all_text(question))
@@ -222,7 +188,6 @@ KINDS = ('choice', 'true_false', 'short', 'written')
 
 
 def _labelled(raw, upper: bool) -> list[dict]:
-    """Options or statements as [{label, text}]: one letter each, in order."""
     out = []
     for entry in raw if isinstance(raw, list) else []:
         if not isinstance(entry, dict):
@@ -235,9 +200,6 @@ def _labelled(raw, upper: bool) -> list[dict]:
 
 
 def _shape(item: dict) -> dict:
-    """How the question is answered, as the paper sets it: its kind, and a
-    choice's options or a true/false question's statements, kept apart from
-    the stem so the question can be sat as printed (exercises/services/papers.py)."""
     kind = item.get('kind') if item.get('kind') in KINDS else 'written'
     options = _labelled(item.get('options'), upper=True)
     statements = _labelled(item.get('statements'), upper=False)
@@ -247,17 +209,11 @@ def _shape(item: dict) -> dict:
         return {'kind': 'true_false', 'statements': statements}
     if kind == 'short':
         return {'kind': 'short'}
-    # Not the shape it claimed: everything it gave goes back into the text.
     extra = [f"{o['label']}. {o['text']}" for o in options] + [f"{s['label']}) {s['text']}" for s in statements]
     return {'kind': 'written', '_extra': extra}
 
 
 def _place_loose_figures(questions: list[dict], loose: list[list[str]]) -> None:
-    """Figures the reader boxed but wrote no tag for. Each goes to a question
-    that points to a figure ("như hình vẽ") and shows none: its own, or the
-    one before when it does not point to one, as a figure at the top of the
-    next page was given to that page's first question (2026-11-27). It is
-    tagged at the end of the stem. Any other is dropped, as a table's box is."""
     for i, urls in enumerate(loose):
         if not urls:
             continue
@@ -270,8 +226,6 @@ def _place_loose_figures(questions: list[dict], loose: list[list[str]]) -> None:
 
 
 def _renumber_figures(question: dict) -> None:
-    """The question's [Figure n] tags counted within it (figures.renumber),
-    in its stem, options and statements alike."""
     entries = (question.get('options') or []) + (question.get('statements') or [])
     stem, *rest = figures.renumber([question['text'], *(e['text'] for e in entries)])
     question['text'] = stem
@@ -280,7 +234,6 @@ def _renumber_figures(question: dict) -> None:
 
 
 def _all_text(question: dict) -> str:
-    """The stem with its options and statements, as printed."""
     lines = [question['text']]
     lines += [f"{o['label']}. {o['text']}" for o in question.get('options') or []]
     lines += [f"{s['label']}) {s['text']}" for s in question.get('statements') or []]
@@ -291,9 +244,6 @@ _STATEMENT = re.compile(r'^(\s*)([A-Da-d])\)', re.M)
 
 
 def _statement_letters(text: str) -> str:
-    """Statements lettered the same way throughout: the reader once wrote
-    "a)" and then "B) C) D)". When the first statement is lower case, so
-    are the rest; options A) B) C) D) have no "a)" and stay as they are."""
     first = _STATEMENT.search(text)
     if not first or not first.group(2).islower():
         return text
@@ -301,15 +251,11 @@ def _statement_letters(text: str) -> str:
 
 
 _ROMAN = re.compile(r'[IVXLC]+', re.I)
-# The part's name and number alone: "PHẦN II. Câu trắc nghiệm đúng sai" is "PHẦN II".
 _PART_HEAD = re.compile(r'^((?:phần|part|section|mục|chương)\s+(?:[IVXLC]+|\d+|[A-Z])\b)', re.I)
-# A part the model wrote into the label anyway: "PHẦN II · Câu 1", "Part B: Q3".
 _PART_IN_LABEL = re.compile(r'^(?:phần|part|section|mục)\s+\S+\s*[·:.,\-–—]?\s*', re.I)
 
 
 def _part_name(value) -> str:
-    """A part's name and number, as a name: "PHẦN II. Câu trắc nghiệm đúng
-    sai" is "Phần II" (the model gave the whole heading on 2026-11-23)."""
     text = ' '.join(str(value or '').split())
     head = _PART_HEAD.match(text)
     if not head:
@@ -319,8 +265,6 @@ def _part_name(value) -> str:
 
 
 def _title(value) -> str:
-    """The paper's name on one line; a name in capitals is written as a
-    sentence, Roman numerals kept ("Đề kiểm tra cuối kỳ I ...")."""
     title = ' '.join(str(value or '').split())[:MAX_TITLE_CHARS]
     if not title.isupper():
         return title
@@ -330,11 +274,6 @@ def _title(value) -> str:
 
 
 def _label_parts(questions: list[dict], parts: list[str]) -> list[str]:
-    """Every question named with its part ("Phần I · Câu 11") when the paper
-    has more than one, so the parts read the same throughout: the model used
-    to add the part only once the numbering restarted, leaving Part I bare.
-    A question given no part is in the one before it. Returns each
-    question's part, so filled."""
     current, filled = '', []
     for part in parts:
         current = part or current
@@ -358,17 +297,12 @@ values). [Picture unreadable] is a picture that could not be sent.
 
 
 def soffice() -> str | None:
-    """LibreOffice's command, if it is installed."""
     import shutil
     configured = getattr(settings, 'SOFFICE_PATH', '') or ''
     return configured if configured and shutil.which(configured) else shutil.which('soffice')
 
 
 def docx_to_pdf(data: bytes) -> bytes | None:
-    """A Word file as a PDF, drawn by LibreOffice; None when it is not
-    installed or the conversion fails, and the text route is used instead.
-    Each conversion gets its own profile folder: LibreOffice refuses to run
-    twice on one profile, and two students may upload at once."""
     import subprocess
     import tempfile
     from pathlib import Path
@@ -392,16 +326,13 @@ def docx_to_pdf(data: bytes) -> bytes | None:
 
 
 def _docx_contents(data: bytes) -> tuple[str, list[tuple[bytes, str]]]:
-    """A Word file's text in reading order (paragraphs and tables as they
-    come, a table row on one line) and its pictures, each marked [Figure n]
-    where it stands. A broken file reads as no text."""
     import io
     from docx import Document
     from docx.oxml.ns import qn
 
     try:
         doc = Document(io.BytesIO(data))
-    except Exception:  # noqa: BLE001 - a broken file reads as no text
+    except Exception:  # noqa: BLE001
         return '', []
     pictures: list[tuple[bytes, str]] = []
     seen: dict[str, str] = {}
@@ -455,9 +386,6 @@ def _docx_contents(data: bytes) -> tuple[str, list[tuple[bytes, str]]]:
 
 
 def _as_sendable(blob: bytes):
-    """A picture as (bytes, type) the model reads, "tiny" for a bullet or
-    logo, or None for one it cannot read (a Windows metafile, as old
-    equation and ChemDraw objects are stored)."""
     if len(blob) < MIN_FIGURE_BYTES:
         return 'tiny'
     mime = image_type(blob)

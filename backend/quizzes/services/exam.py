@@ -1,44 +1,26 @@
-"""Mock tests in the shape of a real exam: parts of different answer kinds,
-each marked by the exam's own rules (docs/specs/2026-11-23-exam-format-mock-tests.md).
-
-The arithmetic (templates, true/false scoring, which questions suit typing)
-has no Django imports so it is testable on its own; writing true/false items
-asks the model and is kept at the bottom.
-"""
 from __future__ import annotations
 
 import json
 import random
 
-#: Each template totals 10 points. (kind, how many, points each)
 TEMPLATES: dict[str, dict] = {
     'thpt': {'duration': 90, 'parts': [('choice', 12, 0.25), ('true_false', 4, 1.0), ('short', 6, 0.5)]},
     'test45': {'duration': 45, 'parts': [('choice', 12, 0.25), ('true_false', 2, 1.0), ('written', 1, 5.0)]},
 }
 
-#: Share of a true/false question's points for 0..4 statements right, as the
-#: THPT exam marks it (0.1, 0.25, 0.5, 1 of one point).
 TF_SHARE = {0: 0.0, 1: 0.1, 2: 0.25, 3: 0.5, 4: 1.0}
 TF_STATEMENTS = 4
 
-#: A Part III question is typed, so its answer must be short enough to type.
 SHORT_ANSWER_MAX_WORDS = 6
 
 
-#: Minutes a question of each kind is given, to time a mixed paper by its
-#: length (a written problem: per point it is worth).
 MINUTES_PER = {'choice': 2, 'true_false': 5, 'short': 4, 'written': 6}
 
 
 def mixed_parts(rng=random) -> dict:
-    """A paper whose parts are drawn at random each time, so no two sittings
-    have the same shape, always worth 10 points with each kind marked as the
-    exam marks it: 8 or 12 multiple choice (0.25 each), 2 to 4 true/false (1
-    each), and the rest split between short answers (0.5 each, at most six)
-    and, when they do not fill it, one written problem worth what is left."""
     choice = rng.choice((8, 12))
     tf = rng.choice((2, 3, 4))
-    rest = 10 - choice * 0.25 - tf                      # 3 to 6 points
+    rest = 10 - choice * 0.25 - tf
     short = rng.choice([n for n in (2, 4, 6) if n * 0.5 <= rest])
     written = rest - short * 0.5
     parts = [('choice', choice, 0.25), ('true_false', tf, 1.0), ('short', short, 0.5)]
@@ -49,22 +31,18 @@ def mixed_parts(rng=random) -> dict:
 
 
 def template(name: str) -> dict | None:
-    """A paper's shape: a fixed one by name, or a fresh random one for "mixed"."""
     if name == 'mixed':
         return mixed_parts()
     return TEMPLATES.get(name)
 
 
 def tf_earned(marks: dict, statements: list[dict], points: float) -> tuple[float, int]:
-    """Points earned on a true/false question and how many statements were right."""
     right = sum(1 for st in statements if marks.get(st['label']) is st['answer'])
     share = TF_SHARE.get(right, 0.0) if len(statements) == TF_STATEMENTS else right / max(1, len(statements))
     return round(points * share, 2), right
 
 
 def written_earned(grade: dict, checkpoint_count: int, points: float) -> float:
-    """A written answer earns its points in proportion to the checkpoints met;
-    a pass earns them all."""
     if grade.get('verdict') == 'passed':
         return points
     met = len(grade.get('met') or [])
@@ -72,13 +50,11 @@ def written_earned(grade: dict, checkpoint_count: int, points: float) -> float:
 
 
 def suits_typing(correct_answer: str) -> bool:
-    """Whether a multiple-choice answer is short enough to ask without options."""
     words = str(correct_answer or '').split()
     return 0 < len(words) <= SHORT_ANSWER_MAX_WORDS
 
 
 def parse_marks(raw: str) -> dict:
-    """A true/false answer as stored: JSON {label: bool}; anything else is no marks."""
     try:
         data = json.loads(raw or '{}')
     except (TypeError, ValueError):
@@ -86,16 +62,11 @@ def parse_marks(raw: str) -> dict:
     return {str(k): v for k, v in data.items() if isinstance(v, bool)} if isinstance(data, dict) else {}
 
 
-# ---- writing true/false items ------------------------------------------------------------
-
 TF_PER_REQUEST = 6
 MAX_MATERIAL_CHARS = 12000
 
 
 def write_true_false(notebook, count: int) -> list:
-    """Ask the model for true/false items from the notebook's key points and
-    keep the ones whose every statement quotes its passage. Returns the
-    saved TrueFalseItem rows (possibly fewer than asked, or none)."""
     from ml_pipeline.language import language_name
     from notebooks.services.key_points import _find, _searchable
     from notebooks.services.writing_style import WRITING_STYLE, tidy_prose
@@ -155,7 +126,7 @@ Return ONLY valid JSON:
             basis = str(st.get('basis') or '').strip()
             haystacks = [flats[src_id]] if src_id else list(flats.values())
             if not text or not basis or not any(_find(basis, flat) is not None for flat in haystacks):
-                break                      # rests on nothing the student was given
+                break
             statements.append({'label': label, 'text': text[:400], 'answer': st['answer'], 'basis': basis[:300]})
         answers = {st['answer'] for st in statements}
         if len(stem) < 5 or len(statements) != TF_STATEMENTS or len(answers) < 2:

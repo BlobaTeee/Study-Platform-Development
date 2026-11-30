@@ -1,9 +1,3 @@
-"""Sinh trên nhiều đoạn nguồn cùng lúc, nhưng kết quả phải y như chạy lần lượt.
-
-Mỗi đoạn là một lời gọi model mất vài giây, và trước đây chúng chạy nối tiếp:
-ba đoạn là ba lần chờ. Chạy song song thì nhanh gấp mấy lần, nhưng chỉ đúng khi
-thứ tự câu hỏi không phụ thuộc vào đoạn nào trả lời trước.
-"""
 import threading
 import time
 
@@ -13,8 +7,6 @@ from notebooks.services.generate import _generate_over_chunks
 
 
 class _Provider:
-    """Model giả: mỗi đoạn trả về một câu hỏi, có thể chậm hoặc lỗi."""
-
     def __init__(self, *, delays=None, errors=(), text=None):
         self.delays = delays or {}
         self.errors = set(errors)
@@ -47,7 +39,6 @@ def run(provider, chunks, per_chunk=1, limit=10):
 
 
 def test_the_slowest_excerpt_does_not_jump_the_queue():
-    # Đoạn 'a' trả lời chậm nhất, nhưng câu của nó vẫn phải đứng đầu.
     provider = _Provider(delays={'a': 0.15, 'b': 0.05, 'c': 0.0})
 
     items = run(provider, ['a', 'b', 'c'])
@@ -92,13 +83,11 @@ def test_calls_run_at_the_same_time():
     started = time.time()
     run(provider, ['a', 'b', 'c'])
 
-    # Nối tiếp là 0,3s; song song thì quanh 0,1s.
     assert time.time() - started < 0.25
     assert provider.most_at_once > 1
 
 
 def test_no_more_calls_at_once_than_the_configured_limit(settings):
-    # Bắn hết cùng lúc là cách nhanh nhất để ăn 429 của nhà cung cấp.
     settings.GENERATE_CONCURRENCY = 2
     provider = _Provider(delays={c: 0.05 for c in 'abcdef'})
 

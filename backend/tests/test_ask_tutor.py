@@ -1,11 +1,9 @@
-"""Asking the tutor about a card you just got wrong: grounded, bounded."""
 import pytest
 
 from flashcards.models import Flashcard
 
 pytestmark = pytest.mark.django_db
 
-# Long enough to chunk: rivers, then the one paragraph the card is about, then mountains.
 SOURCE = (' '.join(f'River sentence {i} describes a river in some detail for the reader.' for i in range(40))
           + ' Paris has been the capital of France since 508, when Clovis I made it his seat. '
           'Lyon was the capital of Roman Gaul before that. '
@@ -49,13 +47,13 @@ def test_the_answer_is_grounded_in_the_cards_own_passage(client, user, notebook,
     assert res.status_code == 200
     assert res.json()['answer'].startswith('Clovis I')
     prompt = tutor.prompts[0]
-    assert 'Clovis I' in prompt                      # the passage went along
+    assert 'Clovis I' in prompt
     assert 'Capital of France?' in prompt and 'Paris' in prompt and 'Why not Lyon?' in prompt
-    assert 'River sentence 2 ' not in prompt and 'Mountain sentence 38' not in prompt   # one chunk, not the document
+    assert 'River sentence 2 ' not in prompt and 'Mountain sentence 38' not in prompt
 
 
 def test_the_tutor_answers_in_the_language_the_student_asked_in(client, user, notebook, tutor):
-    card = _card(user, notebook)                      # English passage
+    card = _card(user, notebook)
     _ask(client, card, 'Giải thích đơn giản hơn được không?')
     assert 'Answer in Vietnamese' in tutor.prompts[0]
 
@@ -101,8 +99,6 @@ def test_someone_elses_card_is_not_found(client, other_user, tutor):
 
 
 def test_an_on_topic_question_beyond_the_passage_is_answered_and_marked(client, user, notebook, monkeypatch):
-    """The passage is about why Paris; a student asks what the card's topic
-    leads to next. Answered from general knowledge, marked so (2026-11-25)."""
     class General(Tutor):
         def generate_json(self, prompt):
             Tutor.prompts.append(prompt)
@@ -115,7 +111,7 @@ def test_an_on_topic_question_beyond_the_passage_is_answered_and_marked(client, 
 
     assert res.json() == {'answer': 'France is a unitary state; Paris holds the government.', 'from': 'general'}
     prompt = Tutor.prompts[0]
-    assert "about this card's topic" in prompt and 'not about this card' in prompt   # on topic, or turned away
+    assert "about this card's topic" in prompt and 'not about this card' in prompt
 
 
 def test_an_answer_from_the_passage_says_so(client, user, notebook, tutor):

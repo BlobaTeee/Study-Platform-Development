@@ -1,11 +1,3 @@
-"""A live round played over the real wire: uvicorn, Socket.IO and HTTP.
-
-The rules are covered in test_live_study.py with the broadcast stubbed out.
-This one runs the ASGI app in a real server and plays a whole round with two
-socket clients and plain HTTP calls, the way two browsers would, to show the
-changes actually reach both players and the rules hold end to end. Only the
-Supabase token check is replaced: "token-<id>" is that user.
-"""
 import asyncio
 import socket
 import threading
@@ -26,7 +18,6 @@ WAIT = 8.0
 
 @pytest.fixture
 def server(monkeypatch):
-    """The project's ASGI app (Socket.IO in front of Django) on a free port."""
     def fake_user_for_token(token):
         try:
             return get_user_model().objects.get(pk=int(str(token).removeprefix('token-')))
@@ -52,8 +43,6 @@ def server(monkeypatch):
 
 
 class Player:
-    """One browser: a socket that remembers what arrived, and an HTTP client."""
-
     def __init__(self, base, user):
         self.base, self.user = base, user
         self.sio = socketio.AsyncClient(reconnection=False)
@@ -78,7 +67,6 @@ class Player:
         return res.json()
 
     async def until(self, test, what):
-        """Wait for a received event that passes `test`."""
         deadline = time.monotonic() + WAIT
         while time.monotonic() < deadline:
             for name, payload in self.events:
@@ -108,11 +96,9 @@ def test_two_players_play_a_round_over_the_wire(server, user, other_user, shared
             room = await host.post('', {'notebook': shared_notebook.id, 'question_count': 2, 'seconds': 15})
             rid = room['id']
 
-            # The other member hears that a room opened; the outsider does not.
             opened = await guest.until(lambda n, p: n == 'live:open' and p['id'] == rid, 'live:open')
             assert opened['host']['user_id'] == user.id
 
-            # Watching a room is for members only.
             assert await host.sio.call('live:join', {'room': rid}, timeout=WAIT) == {'ok': True}
             assert await guest.sio.call('live:join', {'room': rid}, timeout=WAIT) == {'ok': True}
             assert await outsider.sio.call('live:join', {'room': rid}, timeout=WAIT) == {'ok': False}
@@ -141,7 +127,6 @@ def test_two_players_play_a_round_over_the_wire(server, user, other_user, shared
             assert [(r['user_id'], r['score']) for r in finished['results']] == [(user.id, 2), (other_user.id, 0)]
             await guest.until(lambda n, p: n == 'live:closed' and p['id'] == rid, 'live:closed')
 
-            # The outsider saw nothing of the room at all.
             assert not [n for n, p in outsider.events if p.get('id') == rid]
         finally:
             for p in (host, guest, outsider):

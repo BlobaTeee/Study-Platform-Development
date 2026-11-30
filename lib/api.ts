@@ -12,16 +12,12 @@ const api = axios.create({
   },
 })
 
-// Attach the current Supabase access token to every request
 api.interceptors.request.use(
   async (config) => {
     const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
-    // The API translates its own messages (Django LocaleMiddleware); tell it
-    // which language this browser is showing. Always sent, or the browser's
-    // own (often English) header would win over the Vietnamese default.
     config.headers['Accept-Language'] = readLocaleCookie() ?? DEFAULT_LOCALE
     return config
   },
@@ -44,32 +40,23 @@ api.interceptors.response.use(
 export const authAPI = {
   getProfile: () => api.get('/users/profiles/me/'),
   updateProfile: (data: any) => api.put('/users/profiles/update_profile/', data),
-  // Everything of theirs, here and at Supabase. 503 means try again.
   deleteAccount: () => api.delete('/users/profiles/me/'),
 }
 
-/** How well you recalled a card, worst first. Drives the SM-2 schedule. */
 export type ReviewGrade = 'hard' | 'good' | 'easy'
 
-// general: answered from knowledge of the subject, beyond the card's passage.
 export type TutorTurn = { role: 'user' | 'tutor'; text: string; general?: boolean }
 
 export const flashcardsAPI = {
   getFlashcards: (params?: any) => api.get('/flashcards/flashcards/', { params }),
   createFlashcard: (data: any) => api.post('/flashcards/flashcards/', data),
   updateFlashcard: (id: number, data: any) => api.put(`/flashcards/flashcards/${id}/`, data),
-  // A question about a card whose answer is showing; three per card per session.
   askTutor: (id: number, data: { question: string; history: TutorTurn[] }) =>
     api.post<{ answer: string; from: 'passage' | 'general' }>(`/flashcards/flashcards/${id}/ask/`, data),
   deleteFlashcard: (id: number) => api.delete(`/flashcards/flashcards/${id}/`),
-  // Self-graded review: the backend schedules the card's next appearance and
-  // this is what analytics counts. No study session needed.
   recordReview: (flashcardId: number, result: ReviewGrade) =>
     api.post('/study/card-reviews/record/', { flashcard_id: flashcardId, result }),
-  // Cards the SM-2 schedule says are owed today, plus ones never studied.
-  // Cards scheduled ahead are deliberately withheld.
-  // With `sourceIds`, the server picks today's share from those documents only;
-  // filtering a global share afterwards could leave a document looking caught up.
+
   getDueCards: (sourceIds: number[] = []) =>
     api.get('/study/card-reviews/due_today/', {
       params: sourceIds.length ? { source: sourceIds.join(',') } : undefined,
@@ -77,7 +64,6 @@ export const flashcardsAPI = {
 }
 
 export const streaksAPI = {
-  // Current/best run of days studied, counted like the Progress calendar.
   getMe: () => api.get('/study/streaks/me/'),
 }
 

@@ -1,5 +1,3 @@
-"""Mock tests in the shape of a real exam: parts of different answer kinds,
-each marked by the exam's rules (docs/specs/2026-11-23-exam-format-mock-tests.md)."""
 import json
 
 import pytest
@@ -14,8 +12,6 @@ BASIS = 'Sentence number 3 explains a distinct idea'
 
 
 def _bank(user, notebook, long=12, short=6):
-    """Multiple-choice questions: `long` with a sentence for an answer (choice
-    only) and `short` with a one-word answer (can be typed)."""
     quiz = Quiz.objects.create(user=user, title='Pool', is_published=True)
     quiz.sources.set(notebook.sources.all())
     for i in range(long):
@@ -38,8 +34,6 @@ def _tf_items(notebook, n=4):
 
 
 class NoModel:
-    """Fails the test if anything asks the model."""
-
     def generate_json(self, prompt):
         raise AssertionError('no model request expected')
 
@@ -48,8 +42,6 @@ class NoModel:
 def no_model(monkeypatch):
     monkeypatch.setattr('notebooks.services.ai_provider.get_ai_provider', lambda: NoModel())
 
-
-# ---- the arithmetic ----------------------------------------------------------------------
 
 def test_true_false_is_marked_like_the_thpt_exam():
     sts = [{'label': x, 'answer': a} for x, a in zip('abcd', [True, False, True, False])]
@@ -71,8 +63,6 @@ def test_only_short_answers_are_typed():
     assert not suits_typing('the first rather long answer here that goes on')
     assert not suits_typing('')
 
-
-# ---- a THPT-shaped sitting -----------------------------------------------------------------
 
 def _thpt(client, notebook):
     res = client.post(URL, {'notebook': notebook.id, 'template': 'thpt'}, format='json')
@@ -104,20 +94,20 @@ def test_a_thpt_paper_is_marked_part_by_part_out_of_ten(client, user, notebook, 
                                       format='json')
     for q in body['paper']:
         if q['section'] == 'choice':
-            answer(q, 'the first rather long answer here that goes on')          # all 12 right: 3 points
+            answer(q, 'the first rather long answer here that goes on')
         elif q['section'] == 'true_false':
-            answer(q, {'a': True, 'b': False, 'c': True, 'd': True})  # 3 of 4 each: 4 x 0.5 = 2
+            answer(q, {'a': True, 'b': False, 'c': True, 'd': True})
         else:
-            answer(q, 'Mitochondria')                                # 6 typed right: 3 points
+            answer(q, 'Mitochondria')
     res = client.post(f"{URL}{body['id']}/submit/").json()
 
     parts = {p['section']: p for p in res['parts']}
     assert (parts['choice']['earned'], parts['choice']['points']) == (3.0, 3.0)
     assert (parts['true_false']['earned'], parts['true_false']['points']) == (2.0, 4.0)
     assert (parts['short']['earned'], parts['short']['points']) == (3.0, 3.0)
-    assert res['score'] == 80.0                                       # 8 of 10
+    assert res['score'] == 80.0
     tf = next(q for q in res['paper'] if q['section'] == 'true_false')
-    assert tf['statements'][0]['answer'] is True                      # revealed after submit
+    assert tf['statements'][0]['answer'] is True
 
 
 def test_too_few_true_false_items_are_written_and_kept(client, user, notebook, monkeypatch):
@@ -166,8 +156,6 @@ def test_a_notebook_with_few_short_answers_gets_a_shorter_part_three(client, use
     assert sum(1 for q in body['paper'] if q['section'] == 'short') == 2
     assert body['missing_parts'] == ['short']
 
-
-# ---- a 45-minute test with a written problem -----------------------------------------------
 
 def test_a_45_minute_test_grades_its_written_problem_by_checkpoints(client, user, notebook, monkeypatch):
     _bank(user, notebook)
@@ -222,9 +210,7 @@ def test_a_written_answer_the_model_cannot_mark_earns_nothing_but_the_paper_is_s
     assert res['paper'][-1]['grade'] == {'not_graded': True} and res['paper'][-1]['earned'] == 0.0
 
 
-
 def test_a_written_answer_is_marked_on_the_normal_lane_and_tried_twice(client, user, notebook, monkeypatch):
-    """Marked once, at submit: a slow or failed first reply must not cost the part's points."""
     from notebooks.services.model_lane import is_quick
 
     _bank(user, notebook)
@@ -255,7 +241,6 @@ def test_a_written_answer_is_marked_on_the_normal_lane_and_tried_twice(client, u
     assert lanes == [False, False]
     assert res['paper'][-1]['earned'] == 5.0 and 'not_graded' not in res['paper'][-1]['grade']
 
-# ---- what stays as it was ------------------------------------------------------------------
 
 def test_a_paper_without_a_template_is_still_the_classic_one(client, user, notebook, no_model):
     _bank(user, notebook, long=5, short=0)
@@ -273,13 +258,10 @@ def test_true_false_and_written_rows_stay_out_of_the_mistake_bank(client, user, 
     _bank(user, notebook)
     _tf_items(notebook)
     body = _thpt(client, notebook)
-    res = client.post(f"{URL}{body['id']}/submit/").json()    # nothing answered: everything wrong
-    # 12 choice + 6 short questions are owed; the 4 true/false items are not questions.
+    res = client.post(f"{URL}{body['id']}/submit/").json()
     assert res['mistake_count'] == 18
     assert MockTestQuestion.objects.filter(mock_test_id=body['id'], question__isnull=True).count() == 4
 
-
-# ---- a mixed paper: a new shape every sitting --------------------------------------------
 
 def test_a_mixed_shape_is_always_worth_ten_points_and_varies():
     import random
@@ -310,7 +292,7 @@ def test_a_mixed_sitting_freezes_one_shape_and_its_time(client, user, notebook, 
 
     body = client.post(URL, {'notebook': notebook.id, 'template': 'mixed'}, format='json').json()
 
-    assert len(calls) == 1                                  # drawn once, not once per use
+    assert len(calls) == 1
     assert body['template'] == 'mixed' and body['duration_minutes'] == 55
     assert [q['section'] for q in body['paper']] == ['choice'] * 8 + ['true_false'] * 3 + ['short'] * 6 + ['written']
     assert sum(q['points'] for q in body['paper']) == 10

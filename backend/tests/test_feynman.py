@@ -1,8 +1,3 @@
-"""Giải thích bằng lời của bạn: the student explains a concept they keep
-forgetting, and gets back what was right, what is missing and what is
-wrong — judged against the passages the cards came from, not general
-knowledge, and in words rather than a score.
-"""
 import pytest
 
 from flashcards.models import Flashcard
@@ -73,9 +68,9 @@ def test_the_explanation_is_judged_against_the_cards_passages(client, cards, pro
 
     assert res.status_code == 201, res.json()
     prompt = provider.prompts[-1]
-    assert 'easy to learn' in prompt          # the passage
-    assert TEXT in prompt                     # the student's words
-    assert 'Usability goals' in prompt        # the concept
+    assert 'easy to learn' in prompt
+    assert TEXT in prompt
+    assert 'Usability goals' in prompt
     body = res.json()
     assert body['correct'] == FEEDBACK['correct']
     assert body['missing'] == FEEDBACK['missing']
@@ -120,7 +115,7 @@ def test_an_odd_reply_is_cleaned_rather_than_shown_raw(client, cards, provider):
     assert body['correct'] == []
     assert body['missing'] == ['Easy to learn']
     assert body['wrong'] == []
-    assert body['level'] == 'most'           # something missing → not "solid"
+    assert body['level'] == 'most'
     assert body['reread'] == []
 
 
@@ -162,9 +157,7 @@ class _Failing:
 
 
 @pytest.mark.parametrize('exc, words', [
-    # Out of free requests: say so, and that waiting fixes it.
     ('quota', 'hết lượt'),
-    # Every model slow or busy: sending again usually works.
     ('busy', 'quá lâu'),
 ])
 def test_a_failure_says_what_happened_in_the_students_language(client, cards, monkeypatch, exc, words):
@@ -179,4 +172,4 @@ def test_a_failure_says_what_happened_in_the_students_language(client, cards, mo
 
     assert res.status_code == 503
     assert words in res.json()['detail']
-    assert 'giữ' in res.json()['detail']       # what they wrote is not lost
+    assert 'giữ' in res.json()['detail']

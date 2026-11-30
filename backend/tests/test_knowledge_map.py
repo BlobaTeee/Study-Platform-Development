@@ -1,6 +1,3 @@
-"""How well each of a notebook's concepts is known, for the key points list:
-concepts from key points, the student's own signals. The map views that
-were built on this (links, drawing from memory, practising a concept) are gone."""
 import pytest
 
 from flashcards.models import Flashcard
@@ -23,7 +20,7 @@ def chem(user):
     src.key_points = [{'point': 'Acids donate protons', 'label': 'Acids', 'importance': 'core', 'passage': ACID},
                       {'point': 'Enzymes speed reactions', 'label': 'Enzymes', 'importance': 'core', 'passage': ENZ}]
     src.save()
-    make_source(nb, 'Notes')                          # no key points yet
+    make_source(nb, 'Notes')
     return nb, src
 
 
@@ -56,7 +53,6 @@ def test_cards_give_memory_and_answers_give_understanding(client, user, chem):
     by = {c['label']: c for c in client.get(MAP.format(nb.id)).json()['concepts']}
 
     assert by['Acids']['memory']['total'] == 1 and by['Acids']['understanding'] is None
-    # Reviewed just now, so it is remembered: strong.
     assert by['Acids']['state'] == 'strong'
     assert by['Enzymes']['understanding'] == {'p': pytest.approx(by['Enzymes']['understanding']['p']),
                                               'correct': 0, 'total': 1}
@@ -114,7 +110,6 @@ def test_the_map_views_are_gone(client, chem, path):
 
 
 def test_each_concept_says_which_key_points_it_holds(client, chem):
-    """So a document can show its own key points' states: 'source:index'."""
     nb, src = chem
     concepts = client.get(MAP.format(nb.id)).json()['concepts']
     assert sorted(m for c in concepts for m in c['members']) == [f'{src.id}:0', f'{src.id}:1']

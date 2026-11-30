@@ -1,15 +1,3 @@
-"""Run the practice grader on a ProcessBench sample, a few items at a time.
-
-    python manage.py eval_step_grading --n 40
-    python manage.py eval_step_grading --split handmade     # outside maths
-
-Each problem goes through the app's own path: a rubric as for a student's
-own problem, then the grade. One line per item is appended to
-ml_pipeline/reports/step_grading_<split>.jsonl; items already there are
-skipped, so a run stopped by the daily quota carries on the next day. The
-metrics are worked out in ml_pipeline/notebooks/09_step_grading.ipynb.
-Nothing is written to the database.
-"""
 import json
 
 from django.core.management.base import BaseCommand
@@ -36,7 +24,6 @@ class Command(BaseCommand):
         done = {r['id'] for r in step_grading.read_results(results)}
         rubrics = json.loads(RUBRICS.read_text()) if RUBRICS.exists() else {}
         items = step_grading.load(split)
-        # The hand-made set is small and graded whole, in file order.
         sample = items if handmade else step_grading.balanced_sample(items, n)
         todo = [i for i in sample if i['id'] not in done]
         self.stdout.write(f'{len(done)} graded already, {len(todo)} to go')

@@ -1,5 +1,3 @@
-"""Fixing what the AI got wrong: a student edits or deletes their own cards
-and questions — and only their own, public or not."""
 import pytest
 from django.utils import timezone
 
@@ -19,8 +17,6 @@ def _question(user, **kw):
                                    question_type='multiple_choice',
                                    options=['Paris', 'Rome', 'Oslo', 'Bern'], correct_answer='Paris')
 
-
-# ---- flashcards -------------------------------------------------------------------
 
 def test_a_student_fixes_their_own_card(client, user):
     card = _card(user)
@@ -44,8 +40,6 @@ def test_someone_elses_public_card_can_be_read_but_not_changed(client, other_use
     card.refresh_from_db()
     assert card.answer == 'A'
 
-
-# ---- quiz questions ---------------------------------------------------------------
 
 def test_a_student_fixes_their_own_question(client, user):
     q = _question(user)

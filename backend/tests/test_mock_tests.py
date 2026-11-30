@@ -1,5 +1,3 @@
-"""Starting a mock test from a plan: not before its time, not twice, not
-someone else's."""
 from datetime import timedelta
 
 import pytest
@@ -20,8 +18,6 @@ def _plan(user, notebook, **overrides):
 
 
 def _questions(user, notebook, n=5):
-    """A quiz with `n` questions linked to the notebook's sources, so a paper
-    can be drawn without generating anything."""
     quiz = Quiz.objects.create(user=user, title='Pool', is_published=True)
     quiz.sources.set(notebook.sources.all())
     for i in range(n):
@@ -74,7 +70,6 @@ def test_a_sat_plan_cannot_be_started_again(client, user, notebook):
 
 
 def test_someone_elses_plan_looks_like_no_plan_at_all(client, other_user, notebook):
-    # A 404, not a 403: the response must not reveal that the id exists.
     theirs = _plan(other_user, notebook)
 
     res = _start(client, notebook, theirs)
@@ -84,8 +79,6 @@ def test_someone_elses_plan_looks_like_no_plan_at_all(client, other_user, notebo
 
 
 def test_a_sitting_left_half_way_is_offered_to_carry_on(client, user, other_user):
-    """Leaving the page mid-paper lost it (2026-11-26): the page now lists
-    what is open, until it is handed in or its time is up."""
     from datetime import timedelta
     from django.utils import timezone
     from quizzes.models import MockTest

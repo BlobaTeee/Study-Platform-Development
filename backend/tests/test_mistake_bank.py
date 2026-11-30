@@ -1,4 +1,3 @@
-"""The mistake bank: what you got wrong, until you get it right twice."""
 from datetime import timedelta
 
 import pytest
@@ -18,7 +17,6 @@ def _questions(user, notebook, n=6):
 
 
 def _sit(user, notebook, verdicts, when=None):
-    """A completed mock test: {question: is_correct}."""
     test = MockTest.objects.create(user=user, notebook=notebook, question_count=len(verdicts),
                                    duration_minutes=10, completed_at=when or timezone.now(), score=0)
     for i, (q, ok) in enumerate(verdicts.items()):
@@ -62,7 +60,7 @@ def test_two_right_answers_in_a_row_clear_a_question(client, user, notebook):
     t0 = timezone.now()
     _sit(user, notebook, {qs[0]: False}, when=t0)
     _sit(user, notebook, {qs[0]: True}, when=t0 + timedelta(hours=1))
-    assert _bank(client, notebook)['count'] == 1        # one right is not enough
+    assert _bank(client, notebook)['count'] == 1
     _sit(user, notebook, {qs[0]: True}, when=t0 + timedelta(hours=2))
     assert _bank(client, notebook)['count'] == 0
 
@@ -105,7 +103,7 @@ def test_the_summary_counts_what_is_owed_in_every_notebook(client, user, other_u
     qs = _questions(user, notebook)
     _sit(user, notebook, {qs[0]: False, qs[1]: False, qs[2]: True})
     Notebook.objects.create(user=user, title='Nothing missed here')
-    _sit(other_user, notebook, {qs[3]: False})            # someone else's miss
+    _sit(other_user, notebook, {qs[3]: False})
 
     body = client.get('/api/quizzes/mistakes/summary/').json()
 
@@ -113,8 +111,6 @@ def test_the_summary_counts_what_is_owed_in_every_notebook(client, user, other_u
 
 
 def test_the_home_page_hears_of_missed_questions_and_problems_due(client, user, notebook):
-    """Not cards alone: questions waiting to be redone and practice problems
-    due again are counted beside them (2026-11-25)."""
     from exercises.models import Exercise
     qs = _questions(user, notebook)
     _sit(user, notebook, {qs[0]: False, qs[1]: False, qs[2]: True})
@@ -130,8 +126,6 @@ def test_the_home_page_hears_of_missed_questions_and_problems_due(client, user, 
 
 
 def test_missed_questions_are_redone_like_a_quiz(client, user, notebook):
-    """One at a time, the answer straight after, no clock (2026-11-25). The
-    list still shows no answers; two right in a row clear a question."""
     qs = _questions(user, notebook)
     _sit(user, notebook, {qs[0]: False, qs[1]: False})
     url = '/api/quizzes/mistakes/redo/'
@@ -141,14 +135,14 @@ def test_missed_questions_are_redone_like_a_quiz(client, user, notebook):
     assert all('correct_answer' not in q for q in listed)
 
     first = client.post(url, {'notebook': notebook.id, 'question_id': qs[0].id, 'answer': 'a'}, format='json').json()
-    assert first['is_correct'] and first['correct_answer'] == 'a' and not first['cleared']   # one right is luck
+    assert first['is_correct'] and first['correct_answer'] == 'a' and not first['cleared']
     second = client.post(url, {'notebook': notebook.id, 'question_id': qs[0].id, 'answer': 'a'}, format='json').json()
     assert second['cleared']
     wrong = client.post(url, {'notebook': notebook.id, 'question_id': qs[1].id, 'answer': 'b'}, format='json').json()
     assert not wrong['is_correct'] and not wrong['cleared']
 
     assert [q['id'] for q in client.get(f'{url}?notebook={notebook.id}').json()['questions']] == [qs[1].id]
-    redo = QuizAttempt.objects.get(user=user, is_redo=True)          # one redo attempt for the day
+    redo = QuizAttempt.objects.get(user=user, is_redo=True)
     assert (redo.total_points, redo.is_completed) == (3, True)
 
 

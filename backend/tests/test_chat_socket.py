@@ -1,5 +1,3 @@
-"""Lớp realtime, kiểm ở chỗ logic của nó nằm: ai vào được room nào, và một
-tin nhắn trông thế nào khi lên dây."""
 import pytest
 
 from notebooks.models import ChatGroup, ChatGroupMember, GroupMessage
@@ -32,7 +30,7 @@ def test_posting_returns_the_payload_that_goes_on_the_wire(user, group):
     message = post_message(group, user, '  Xin chào  ')
 
     payload = message_payload(message)
-    assert payload['body'] == 'Xin chào'                  # trimmed
+    assert payload['body'] == 'Xin chào'
     assert payload['group'] == group.id
     assert payload['author']['user_id'] == user.id
     assert payload['author']['name']

@@ -1,10 +1,3 @@
-"""Cards, quizzes and mock tests are written from the document's main ideas.
-
-Each request carries ideas with the passage each came from, core ideas
-first, instead of three passages picked by word statistics. A question
-still points at the passage it was written from. When the ideas cannot be
-read (no provider at the time), generation falls back to passages.
-"""
 import re
 
 import pytest
@@ -30,7 +23,6 @@ POINTS = [
 
 
 class _Model:
-    """Reads documents into POINTS and writes as many items as asked."""
     name = 'stub'
 
     def __init__(self, can_read=True):
@@ -91,7 +83,6 @@ def test_a_deck_is_written_from_the_main_ideas(client, lecture, model):
     prompt = model.prompts[-1]
     assert 'main ideas' in prompt
     assert 'Phones are a lifeline for homeless youth.' in prompt
-    # The idea from the end of the document, past where passages used to stop.
     assert 'Flat batteries cancel that safety.' in prompt
 
 

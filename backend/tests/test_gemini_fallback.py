@@ -1,4 +1,3 @@
-"""Khi một model Gemini trục trặc, cái tiếp theo phải được dùng."""
 import pytest
 
 from notebooks.services import gemini_client
@@ -9,7 +8,7 @@ from notebooks.services.gemini_client import (
 
 class _Models:
     def __init__(self, script):
-        self.script = script          # {model: Exception | text}
+        self.script = script
         self.calls = []
 
     def generate_content(self, model, contents, config=None, **kwargs):
@@ -48,7 +47,6 @@ def test_a_server_error_also_hands_over(fake):
 
 
 def test_a_retired_model_is_skipped_rather_than_fatal(fake):
-    # Google retires model ids; the fallback list exists for exactly this.
     models = fake({'first': Exception('404 NOT_FOUND. This model is no longer available to new users.'),
                    'second': '{"ok": true}'})
     assert generate_json('x') == {'ok': True}
@@ -77,8 +75,6 @@ def test_a_bad_request_fails_at_once_without_burning_the_other_models(fake):
 
 
 def test_a_request_the_server_cancelled_hands_over(fake):
-    # Google answers 499 CANCELLED when it drops a request on its side; the
-    # next model usually answers.
     models = fake({'first': Exception("499 CANCELLED. {'error': {'code': 499, 'status': 'CANCELLED'}}"),
                    'second': '{"ok": true}'})
 
@@ -119,8 +115,6 @@ def test_a_text_prompt_is_still_sent_as_plain_text(fake, monkeypatch):
 
 
 def test_the_chain_stops_when_its_time_is_spent(fake, monkeypatch, settings):
-    """With Gemini overloaded, one request went through every model for over
-    five minutes; the chain now shares one budget and says so when it is spent."""
     settings.GEMINI_TOTAL_SECONDS = 45
     settings.GEMINI_TIMEOUT_SECONDS = 30
     now = [1000.0]
@@ -129,14 +123,14 @@ def test_the_chain_stops_when_its_time_is_spent(fake, monkeypatch, settings):
 
     def stalls(call, seconds):
         waits.append(seconds)
-        now[0] += seconds                       # the model sat for its whole deadline
+        now[0] += seconds
         raise GeminiGenerationError(f'Model timed out after {seconds:g}s')
     monkeypatch.setattr(gemini_client, '_call_with_deadline', stalls)
     fake({})
 
     with pytest.raises(GeminiGenerationError):
         generate_json('x')
-    assert waits == [30, 15]                    # the second model gets what is left; no third
+    assert waits == [30, 15]
 
 
 def test_a_retry_shares_the_budget_of_the_first_try(monkeypatch, settings):
@@ -145,6 +139,6 @@ def test_a_retry_shares_the_budget_of_the_first_try(monkeypatch, settings):
     monkeypatch.setattr(model_lane.time, 'monotonic', lambda: now[0])
     with model_lane.within(90):
         now[0] = 60
-        with model_lane.within(90):              # an inner budget never outlasts the outer one
+        with model_lane.within(90):
             assert model_lane.seconds_left() == 30
     assert model_lane.seconds_left() is None

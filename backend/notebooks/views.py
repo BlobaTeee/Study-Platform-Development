@@ -10,14 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 def _user_error(exc) -> str:
-    """What to tell the student about a failed generation.
-
-    The source guard's message is the one they meet most, so it is restated
-    in their language from the numbers the exception carries. A provider
-    error is technical ("Every Gemini model was busy: 503 UNAVAILABLE.
-    {'error': ...}" reached the page on 2026-11-24): it becomes what the
-    student can do about it, and the detail goes to the log.
-    """
     from notebooks.services.gemini_client import GeminiGenerationError, GeminiQuotaError, is_quota_error
     if isinstance(exc, InsufficientSourceTextError):
         kind = {'flashcard set': _('flashcard set'), 'quiz': _('quiz')}.get(exc.kind, exc.kind)
@@ -38,7 +30,7 @@ def _user_error(exc) -> str:
         return _('The AI took too long to answer. Try again.')
     if 'generation failed:' in text or 'every gemini model' in text or "{'error'" in text:
         return _('That could not be done just now. Try again in a minute.')
-    return str(exc)            # already written for the student (generate.py)
+    return str(exc)
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -84,12 +76,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        # `defer` matters more than it looks: a plain prefetch_related('sources')
-        # loads whole Source rows, and `extracted_text` holds an entire document
-        # — 282 KB across three files here. SourceListSerializer never outputs
-        # it, so every notebook load was pulling that out of Postgres and
-        # discarding it, growing with each upload.
-        # Own notebooks and shared ones; writes are narrowed per action below.
         return notebooks_for(self.request.user).prefetch_related(
             Prefetch('sources', queryset=Source.objects.defer('extracted_text'))
         )
@@ -105,7 +91,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
         return NotebookSerializer
 
     def perform_update(self, serializer):
-        # Renaming is the owner's; a member adding documents is not renaming.
         if not can_manage(serializer.instance, self.request.user):
             raise PermissionDenied(_('Only the notebook owner can change it.'))
         serializer.save()
@@ -116,13 +101,10 @@ class NotebookViewSet(viewsets.ModelViewSet):
         instance.delete()
 
     def perform_create(self, serializer):
-        # Ownership is the model's doing (see the post_save in models.py), so
-        # every path that makes a notebook produces a notebook with an owner.
         serializer.save(user=self.request.user)
 
     @action(detail=True, methods=['post'])
     def add_text(self, request, pk=None):
-        """A source from pasted text: no file, ready at once."""
         notebook = self.get_object()
         text = normalise_text(request.data.get('text') or '').strip()
         if word_count(text) < MIN_WORDS_FLASHCARDS:
@@ -137,8 +119,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def add_url(self, request, pk=None):
-        """A source from a web page. The fetch is guarded against private
-        addresses and bounded in time and size (see services/fetch_page)."""
         notebook = self.get_object()
         url = (request.data.get('url') or '').strip()
         if not url:
@@ -149,8 +129,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
             return Response({'detail': str(exc)}, status=400)
 
         if page.kind == 'pdf':
-            # A PDF link is an upload the student did not have to do by hand:
-            # keep the file, run the same extraction, name it from the URL.
             from django.core.files.base import ContentFile
             from urllib.parse import urlparse
             import os
@@ -185,8 +163,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'], parser_classes=[MultiPartParser, FormParser])
     def auto_upload(self, request):
-        """Upload a file from the notebooks page; it is placed in the notebook
-        for its subject, which is made if the student has none (auto_place)."""
         from .services.auto_place import NothingToRead, place_upload
 
         uploaded = request.FILES.get('file')
@@ -217,7 +193,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], parser_classes=[MultiPartParser, FormParser])
     def upload_pdf(self, request, pk=None):
-        """Upload a source file (PDF, DOCX, or PPTX) to this notebook."""
         notebook = self.get_object()
         uploaded = request.FILES.get('file')
 
@@ -250,8 +225,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
         from .services.ingest import needs_ocr, process_in_background
         if file_type == 'pdf' and needs_ocr(source.file.path):
-            # A scanned PDF: minutes of OCR. The page shows it as processing
-            # and checks back until it is ready.
             process_in_background(source)
         else:
             process_source(source)
@@ -261,7 +234,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], throttle_classes=[GenerationRateThrottle])
     def generate_flashcards(self, request, pk=None):
-        """Generate flashcards from one or more sources in this notebook."""
         notebook = self.get_object()
         source_ids = request.data.get('source_ids') or []
         if isinstance(source_ids, (int, str)):
@@ -298,8 +270,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def invite(self, request, pk=None):
-        """Invite someone by email. The response always carries the link, so
-        an inviter can pass it on even when mail is not configured."""
         from .services.invites import create_invite, invite_url, send_invite_email
 
         notebook = self.get_object()
@@ -319,12 +289,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def members(self, request, pk=None):
-        """Who is in this notebook, and how each of them is doing in it.
-
-        The record is per member and scoped to this notebook: how many
-        reviews they have graded here and their mastery. It is the point of
-        studying together, and it says nothing about anyone's other work.
-        """
         from .services.group import member_records
 
         notebook = self.get_object()
@@ -332,14 +296,11 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='map')
     def knowledge_map(self, request, pk=None):
-        """The caller's own mastery of this notebook's concepts, for each
-        document's key points list."""
         from .services.knowledge_map import build_map
         return Response(build_map(request.user, self.get_object()))
 
     @action(detail=True, methods=['delete'], url_path=r'members/(?P<member_id>\d+)')
     def remove_member(self, request, pk=None, member_id=None):
-        """Leave the notebook, or (as owner) remove someone from it."""
         notebook = self.get_object()
         member_id = int(member_id)
         leaving_self = member_id == request.user.id
@@ -352,9 +313,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def export(self, request, pk=None):
-        """The notebook's live cards or published questions as a CSV download
-        — the student's data in a form that opens in Excel and imports into
-        Anki. Live only: an archived card or a retired quiz is history."""
         from django.http import HttpResponse
         from django.utils.text import slugify
         from flashcards.models import Flashcard
@@ -388,29 +346,12 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def material_counts(self, request, pk=None):
-        """What this exact source selection already has: cards, and a quiz.
-
-        Generating replaces this selection's deck, so the page has to be able
-        to warn that a press discards cards the learner may have been part-way
-        through. Keyed on the same combined tag that generation writes and
-        retires against, so this is exactly the number the next press replaces.
-
-        `quiz_id` is here so the workspace can offer a "study" link without
-        downloading every flashcard and every quiz the user owns just to test
-        whether one of them matches — which is what it did before, and which
-        grew with the whole collection rather than with this selection.
-        Counts and one id: no card or question text is loaded.
-        """
-        self.get_object()  # 404s unless the notebook belongs to this user
+        self.get_object()
         raw = request.query_params.get('source_ids', '')
         source_ids = sorted({int(i) for i in raw.split(',') if i.strip().isdigit()})
         if not source_ids:
             return Response({'flashcards': 0, 'to_do': 0, 'quiz_id': None})
 
-        # The deck for this exact selection — every selected source and no
-        # other — because that is the set a generate press retires, and the
-        # number shown must be the number that press costs. Active cards only:
-        # an archived original is already retired.
         deck = items_with_exact_sources(
             Flashcard.sources.through.objects
             .filter(flashcard__user=request.user, flashcard__archived=False)
@@ -423,14 +364,12 @@ class NotebookViewSet(viewsets.ModelViewSet):
             source_ids)
         quiz_id = (Quiz.objects.filter(id__in=quizzes).order_by('-created_at')
                    .values_list('id', flat=True).first())
-        # Cards not yet remembered: what "Ôn thẻ" still has to offer.
         from study_sessions.forgotten import remembered_ids
         to_do = len(deck) - len(remembered_ids(request.user, deck))
         return Response({'flashcards': len(deck), 'to_do': to_do, 'quiz_id': quiz_id})
 
     @action(detail=True, methods=['post'], throttle_classes=[GenerationRateThrottle])
     def generate_quiz(self, request, pk=None):
-        """Generate a quiz from one or more sources in this notebook."""
         notebook = self.get_object()
         source_ids = request.data.get('source_ids') or []
         if isinstance(source_ids, (int, str)):
@@ -467,7 +406,6 @@ class NotebookViewSet(viewsets.ModelViewSet):
 
 
 class InviteAcceptView(APIView):
-    """Redeem an invitation link."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -484,16 +422,12 @@ class InviteAcceptView(APIView):
 
 
 class TranslateView(APIView):
-    """Checks a request for a document's texts in the page language and plans
-    it (services/translate.py): what is kept already, what the model has to
-    do. The plan rides on the response; translate_view carries it out."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
         from .services.translate import LANGUAGES, MAX_CHARS, MAX_TEXTS, plan_texts
 
         texts, target = request.data.get('texts'), request.data.get('to')
-        # The question each text answers, for short answers; None for the rest.
         contexts = request.data.get('contexts')
         if (target not in LANGUAGES or not isinstance(texts, list) or len(texts) > MAX_TEXTS
                 or not all(isinstance(t, str) and len(t) <= MAX_CHARS for t in texts)
@@ -507,19 +441,14 @@ class TranslateView(APIView):
         return response
 
 
-@csrf_exempt  # token-authenticated, like every DRF view here
+@csrf_exempt
 async def translate_view(request):
-    """POST /notebooks/translate/. Under ASGI Django runs every synchronous
-    view on one shared thread, one request at a time, and a translation takes
-    seconds: the rest of the API (generating cards, a quiz) queued behind it.
-    So only the checks and the database run on that thread; the model runs
-    on a thread of its own."""
     from .services.translate import finish, run
 
     checked = await sync_to_async(_checked)(request)
     plan = getattr(checked, 'plan', None)
     if plan is None:
-        return checked                           # refused: not signed in, or a bad request
+        return checked
     done = await sync_to_async(run, thread_sensitive=False)(plan)
     translations, translated = await sync_to_async(finish)(plan, done)
     return JsonResponse({'translations': translations, 'translated': translated})
@@ -532,7 +461,6 @@ def _checked(request):
 
 
 class ChatMessageView(APIView):
-    """Deleting one line of a group thread: its author only."""
     permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, message_id):
@@ -552,7 +480,6 @@ class ChatMessageView(APIView):
 
 
 class ChatGroupsView(APIView):
-    """The groups you are in, and making a new one."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
@@ -574,7 +501,6 @@ class ChatGroupsView(APIView):
 
 
 class ChatGroupMessagesView(APIView):
-    """One group's thread: read it, or add to it."""
     permission_classes = [permissions.IsAuthenticated]
 
     def _group_or_none(self, request, group_id):
@@ -582,8 +508,6 @@ class ChatGroupMessagesView(APIView):
         from .services.chat import in_group
 
         group = ChatGroup.objects.filter(id=group_id).first()
-        # A group you are not in is reported missing, not forbidden: its
-        # existence is nobody else's business.
         return group if group and in_group(group, request.user) else None
 
     def get(self, request, group_id):
@@ -616,7 +540,6 @@ class ChatGroupMessagesView(APIView):
 
 
 class ChatGroupMembersView(APIView):
-    """Adding someone to a group, and leaving it."""
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, group_id):
@@ -654,7 +577,6 @@ class ChatGroupMembersView(APIView):
 
 
 class ChatOverviewView(APIView):
-    """What the chat launcher lists: your notebooks, and the people in them."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -663,7 +585,6 @@ class ChatOverviewView(APIView):
 
 
 class DirectThreadView(APIView):
-    """One private thread: read it, or add to it."""
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, user_id):
@@ -685,7 +606,6 @@ class DirectThreadView(APIView):
         if other is None:
             return Response({'detail': _('Person not found.')}, status=404)
         if other.id == request.user.id:
-            # Not a permission problem, just not a thing: 400, not 403.
             return Response({'detail': _('You cannot message yourself.')}, status=400)
         try:
             message = send_direct(request.user, other, str(request.data.get('body') or ''))
@@ -695,8 +615,6 @@ class DirectThreadView(APIView):
         except ValueError:
             return Response({'detail': _('A message must have text, and stay under 2000 characters.')},
                             status=400)
-        # Delivered to both sides: each client sees the thread from its own
-        # end, so the payload names the other person rather than the sender.
         from .realtime import emit_to_room
         emit_to_room(user_room(other.id), 'direct:new', direct_payload(message, other))
         emit_to_room(user_room(request.user.id), 'direct:new', direct_payload(message, request.user))
@@ -720,7 +638,6 @@ class SourceViewSet(
 
     @action(detail=True, methods=['post'], throttle_classes=[GenerationRateThrottle])
     def read(self, request, pk=None):
-        """Read an older document's main ideas now (once; they are kept)."""
         from .services.key_points import ensure_key_points
         source = self.get_object()
         if not ensure_key_points(source):
@@ -731,14 +648,6 @@ class SourceViewSet(
 
     @action(detail=True, methods=['post'])
     def move(self, request, pk=None):
-        """Move a document to another of the student's own notebooks, or to a
-        new one ({notebook_id} or {new_notebook_title}). Cards made from this
-        document alone go with it.
-
-        `drop_empty_notebook` removes the notebook it leaves if that is now
-        empty: the page sends it only for a notebook made for this very file
-        a moment ago, so a notebook the student made is never deleted here.
-        """
         from flashcards.models import Flashcard
         from .services.auto_place import _notebook_named
 
@@ -811,8 +720,6 @@ class SourceViewSet(
 
 
 def _profile_language(user) -> str:
-    """The invitee gets the inviter's language: it is the only clue we have
-    about which language the pair studies in."""
     profile = getattr(user, 'profile', None)
     return getattr(profile, 'preferred_language', 'vi') or 'vi'
 

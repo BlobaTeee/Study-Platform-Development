@@ -1,6 +1,3 @@
-"""REST for live rounds: every step is a call, and the room hears about it
-over the socket (room live-<id>). The views only translate; the rules are in
-services/rounds.py."""
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 from rest_framework.permissions import IsAuthenticated
@@ -24,7 +21,6 @@ def _announce(session) -> None:
 
 
 def _summary(session, viewer=None) -> dict:
-    """A room in a list. `joined` is the viewer's own; a broadcast leaves it out."""
     in_room = rounds.players(session)
     row = {'id': session.id, 'status': session.status,
            'notebook': {'id': session.notebook_id, 'title': session.notebook.title},
@@ -44,8 +40,6 @@ def _refused(exc) -> Response:
 
 
 class RoomsView(APIView):
-    """GET: the rooms open in my notebooks. POST {notebook, question_count?,
-    seconds?}: open one, or join the one already open there."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -78,7 +72,6 @@ class RoomView(APIView):
 
 
 class RoomActionView(APIView):
-    """POST join / start / answer {index, choice} / reveal / next {index} (a vote) / leave."""
     permission_classes = [IsAuthenticated]
     action = ''
 

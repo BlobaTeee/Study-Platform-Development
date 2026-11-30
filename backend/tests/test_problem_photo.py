@@ -1,10 +1,3 @@
-"""A photographed problem read into text the student checks before it is used.
-
-The photo is read once (one request) and thrown away; only the text comes
-back, maths in LaTeX so the page can show it as it was printed. A photo of a
-whole exam page comes back as its questions, one each, so the student picks
-the one to practise. Nothing is saved until the student creates the problem.
-"""
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -60,13 +53,13 @@ def test_the_problem_comes_back_as_text_with_maths_in_latex(client, reader):
     assert res.json()['questions'] == [{'label': 'Câu 1', 'instruction': '', 'text': r'Tính $\int_0^1 x^2\,dx$.', 'kind': 'written', 'figures': []}]
     assert r.images == [(JPEG, 'image/jpeg')]
     assert 'LaTeX' in r.prompt
-    assert not Exercise.objects.exists()          # nothing saved until the student creates it
+    assert not Exercise.objects.exists()
 
 
 def test_an_exam_page_comes_back_as_its_questions_in_order(client, reader):
     reader({'found': True, 'questions': [
         {'label': 'Câu 7', 'text': 'Cho cấp số cộng $(u_n)$ với $u_1 = 2$, $d = 3$. Tính $u_5$.'},
-        {'label': 'Câu 8', 'text': ''},                                  # nothing in it: dropped
+        {'label': 'Câu 8', 'text': ''},
         {'label': 'Câu 10', 'text': 'Cho hàm số $y = \\frac{ax+b}{cx+d}$ ...'},
         'not a question',
     ]})
@@ -80,21 +73,18 @@ def test_the_paper_comes_back_with_a_short_name_for_its_set(client, reader):
     r = reader({**_one('Tính $u_5$.'), 'title': '  Đề ôn tập cuối kỳ 1\n Hoá học 12 '})
     res = _post(client, JPEG)
     assert res.json()['title'] == 'Đề ôn tập cuối kỳ 1 Hoá học 12'
-    reader({**_one('Tính $u_5$.'), 'title': 'ĐỀ KIỂM TRA CUỐI KỲ I MÔN HÓA HỌC 12'})   # a heading in capitals
+    reader({**_one('Tính $u_5$.'), 'title': 'ĐỀ KIỂM TRA CUỐI KỲ I MÔN HÓA HỌC 12'})
     assert _post(client, JPEG).json()['title'] == 'Đề kiểm tra cuối kỳ I môn hóa học 12'
     assert '"title"' in r.prompt
-    reader(_one('Tính $u_5$.'))                      # none given: the file's name is used
+    reader(_one('Tính $u_5$.'))
     assert _post(client, JPEG).json()['title'] == ''
 
 
 def test_every_question_carries_its_part_when_the_paper_has_several(client, reader):
-    """The model used to add the part only once the numbering restarted,
-    so Part I's questions came back bare and Part II's as "PHẦN II · Câu 1"."""
     reader({'found': True, 'questions': [
         {'label': 'Câu 11', 'part': 'PHẦN I', 'text': 'Đồ thị dưới đây là của hàm số nào?'},
-        {'label': 'Câu 12', 'text': 'Cho hàm số $y = x$. Mệnh đề nào đúng?'},          # no part: Part I's
+        {'label': 'Câu 12', 'text': 'Cho hàm số $y = x$. Mệnh đề nào đúng?'},
         {'label': 'PHẦN II · Câu 1', 'part': 'PHẦN II.', 'text': 'Cho hàm số $f(x) = x^3$.'},
-        # The whole heading, as the model gave it on 2026-11-23: the name and number are kept.
         {'label': 'Câu 1', 'part': 'Phần Iii. Câu trắc nghiệm trả lời ngắn', 'text': 'Có 9 người cùng lên 3 toa tàu.'},
     ]})
     labels = [q['label'] for q in _post(client, JPEG).json()['questions']]
@@ -108,8 +98,6 @@ def test_a_paper_with_one_part_keeps_plain_labels(client, reader):
 
 
 def test_a_key_read_from_a_picture_comes_back_as_a_hint_only(client, reader):
-    """Read from a picture the key can be misread (7 of 28 on 2026-11-24),
-    so it is never handed over as the paper's answer."""
     r = reader({'found': True, 'questions': [
         {'label': 'Câu 1', 'text': 'Cặp nào có tính khử mạnh nhất? A. Na. B. Li.', 'answer': 'B'},
         {'label': 'Câu 2', 'text': 'Cho bảng. a) Zn khử mạnh. b) Fe oxi hoá mạnh.', 'answer': {'a': 'Đ', 'b': 'S'}},
@@ -137,11 +125,11 @@ def test_the_reader_is_told_what_not_to_copy(client, reader):
     r = reader(_one('Solve x + 1 = 3 for x.'))
     _post(client, JPEG)
     prompt = r.prompt.lower()
-    assert 'handwrit' in prompt                    # a circled answer would give the answer away
+    assert 'handwrit' in prompt
     assert 'variation table' in prompt and 'arrow' in prompt
-    assert 'exactly as printed' in prompt          # n_2 stays n_2
-    assert '"part"' in prompt                      # Part II's question 1 is not Part I's
-    assert 'same language as the problem' in prompt  # a Vietnamese problem gets Vietnamese [notes]
+    assert 'exactly as printed' in prompt
+    assert '"part"' in prompt
+    assert 'same language as the problem' in prompt
 
 
 def test_the_type_is_read_from_the_bytes_not_the_name(client, reader):
@@ -208,11 +196,7 @@ def test_a_sections_instruction_comes_apart_from_the_question(client, reader):
     assert second['instruction'] == ''
 
 
-# ---- files: a PDF goes as it is, a Word file as its text ---------------------------------
-
 class TextReader(Reader):
-    """Takes a text request too: what a Word file is sent as."""
-
     def generate_json(self, prompt):
         self.prompt = prompt
         return self.reply
@@ -242,8 +226,6 @@ def no_libreoffice(monkeypatch):
 
 
 def test_a_word_file_goes_as_a_pdf_when_libreoffice_is_there(client, reader, monkeypatch):
-    """ChemDraw and MathType objects are metafiles the model cannot read;
-    drawn into a PDF they reach it as on paper."""
     monkeypatch.setattr('exercises.services.photo.docx_to_pdf', lambda data: b'%PDF-1.7 drawn')
     r = reader(_one('Câu 3. Công thức cấu tạo sau có trong thành phần chính của?'))
     res = _post(client, _docx(['Câu 3.']), name='de.docx',
@@ -281,9 +263,6 @@ def _png(size=40):
 
 @pytest.mark.usefixtures('no_libreoffice')
 def test_a_word_file_sends_its_pictures_where_they_stand(client, monkeypatch):
-    """A structural formula pasted as a picture reaches the model, marked in
-    the text where the question shows it; the options in a table stay under
-    their question."""
     import io
     from docx import Document
     r = TextReader(_one('x'))
@@ -309,7 +288,7 @@ def test_a_word_file_sends_its_pictures_where_they_stand(client, monkeypatch):
 
 def test_unreadable_word_pictures_are_marked_not_sent():
     from exercises.services.photo import _as_sendable
-    assert _as_sendable(b'\x01\x00\x00\x00' + b'0' * 400) is None      # an EMF metafile
+    assert _as_sendable(b'\x01\x00\x00\x00' + b'0' * 400) is None
     assert _as_sendable(b'\x89PNG') == 'tiny'
     assert _as_sendable(_png())[1] == 'image/png'
 
@@ -329,8 +308,6 @@ def test_the_reader_keeps_a_true_false_question_together(client, reader):
 
 
 class Flaky(Reader):
-    """Drops the connection on the first request, then answers."""
-
     def __init__(self, reply, failures):
         super().__init__(reply)
         self.failures = list(failures)
@@ -401,8 +378,6 @@ def test_reading_asks_for_little_thinking(settings, monkeypatch):
 
 
 def _keyed_docx():
-    """A three-part paper's key laid out as the 2026-11-24 Hoá paper's:
-    1..18 over letters, then 1a..4d over Đ/S beside 1..6 over numbers."""
     import io
     from docx import Document
     doc = Document()
@@ -435,8 +410,6 @@ def test_a_word_files_key_is_read_from_its_table_not_the_model(client, reader, m
 
 
 def test_a_key_that_does_not_fit_the_paper_is_not_used(client, reader, monkeypatch):
-    """Two runs of numbers for a one-part paper: which run is whose cannot be
-    told, so nothing is taken from it."""
     monkeypatch.setattr('exercises.services.photo.docx_to_pdf', lambda data: b'%PDF-1.7 drawn')
     monkeypatch.setattr('exercises.services.figures.cut', lambda data, mime, boxes: [[] for _ in boxes])
     reader({'found': True, 'questions': [{'label': 'Câu 1', 'text': 'A?', 'answer': 'A'}]})
@@ -464,9 +437,6 @@ def test_a_key_is_read_from_upright_tables_and_ignores_other_tables():
 
 
 def _pdf(words):
-    """A one-page PDF with each (x, y, text) written where it says. The font
-    is set before the place, as Word writes it: pypdf then joins pieces on
-    one line and loses where the later ones are."""
     ops = ''.join(f'BT /F1 10 Tf 1 0 0 1 {x} {y} Tm ({t}) Tj ET\n' for x, y, t in words)
     objects = ['<< /Type /Catalog /Pages 2 0 R >>',
                '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -486,8 +456,6 @@ def _pdf(words):
 
 
 def _keyed_pdf():
-    """The Hoá paper's key as LibreOffice prints it: "1a" is "1" over "a",
-    and a narrow cell wraps, 1246 as "124" over "6", -0,7 as "-0," over "7"."""
     words = [(60, 700, 'Question 2. Prose that is not part of the key at all.'), (250, 650, 'Answer key')]
     words += [(80 + 26 * i, 620, str(i + 1)) for i in range(3)]
     words += [(80 + 26 * i, 606, v) for i, v in enumerate('BDC')]
@@ -527,8 +495,6 @@ def test_a_pdfs_key_is_the_papers_answer(client, reader, monkeypatch):
 
 
 def test_a_question_comes_back_in_its_shape(client, reader):
-    """Options and statements apart from the stem, so the paper can be sat as
-    printed; a shape that does not hold goes back into the text."""
     reader({'found': True, 'questions': [
         {'label': 'Câu 1', 'kind': 'choice', 'text': 'Chất nào là amine?',
          'options': [{'label': 'A.', 'text': 'Ethanol'}, {'label': 'b', 'text': 'Methylamine'}]},
@@ -542,4 +508,4 @@ def test_a_question_comes_back_in_its_shape(client, reader):
                                                            {'label': 'B', 'text': 'Methylamine'}]
     assert q[1]['kind'] == 'true_false' and [s['label'] for s in q[1]['statements']] == ['a', 'b']
     assert q[2]['kind'] == 'short'
-    assert q[3]['kind'] == 'written' and q[3]['text'] == 'Chọn đáp án.\nA. Một'      # one option is no choice
+    assert q[3]['kind'] == 'written' and q[3]['text'] == 'Chọn đáp án.\nA. Một'

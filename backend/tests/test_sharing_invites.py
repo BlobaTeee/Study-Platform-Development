@@ -1,4 +1,3 @@
-"""Inviting someone to a notebook, and who is in it."""
 import pytest
 from django.core import mail
 
@@ -10,8 +9,6 @@ pytestmark = pytest.mark.django_db
 def _invite(client, notebook, email='ban@truong.edu.vn'):
     return client.post(f'/api/notebooks/notebooks/{notebook.id}/invite/', {'email': email}, format='json')
 
-
-# ---- creating an invitation ---------------------------------------------------------
 
 def test_the_owner_invites_by_email_and_gets_a_link_to_share(client, notebook, settings):
     settings.FRONTEND_URL = 'http://localhost:3000'
@@ -47,8 +44,6 @@ def test_a_second_invitation_to_the_same_address_reuses_the_link(client, noteboo
     assert NotebookInvite.objects.filter(notebook=notebook).count() == 1
 
 
-# ---- accepting ----------------------------------------------------------------------
-
 def test_accepting_puts_you_in_the_notebook(client, other_client, other_user, notebook):
     token = _invite(client, notebook).json()['token']
 
@@ -78,11 +73,8 @@ def test_an_unknown_token_is_refused(other_client):
 def test_accepting_twice_by_the_same_person_is_harmless(client, other_client, other_user, notebook):
     token = _invite(client, notebook).json()['token']
     other_client.post('/api/notebooks/invites/accept/', {'token': token}, format='json')
-    # A second membership row would be a unique-constraint error, not a 200.
     assert NotebookMember.objects.filter(notebook=notebook, user=other_user).count() == 1
 
-
-# ---- who is in it -------------------------------------------------------------------
 
 def test_the_member_list_shows_each_persons_record_in_this_notebook(client, user, other_user, shared_notebook):
     from flashcards.models import Flashcard
@@ -102,8 +94,6 @@ def test_the_member_list_shows_each_persons_record_in_this_notebook(client, user
 def test_a_member_can_see_who_else_is_in(other_client, shared_notebook):
     assert other_client.get(f'/api/notebooks/notebooks/{shared_notebook.id}/members/').status_code == 200
 
-
-# ---- leaving and removing -----------------------------------------------------------
 
 def test_a_member_leaves_on_their_own(other_client, other_user, shared_notebook):
     res = other_client.delete(f'/api/notebooks/notebooks/{shared_notebook.id}/members/{other_user.id}/')

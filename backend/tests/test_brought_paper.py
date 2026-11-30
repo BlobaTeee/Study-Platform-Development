@@ -1,10 +1,3 @@
-"""A paper the student brings to the mock-test page, sat whole (2026-11-26).
-
-Read once, sat as printed. The paper's own key marks it, so a Word file with
-a key needs no further request; a photo's answers are found in one request;
-only a written question gets a rubric. What is missed stays with the
-paper's review: mock tests and practice no longer feed each other.
-"""
 import pytest
 
 from exercises.models import Exercise
@@ -52,7 +45,7 @@ def model(monkeypatch):
 
 
 def test_a_word_paper_with_its_key_is_sat_without_asking_for_answers(client, model):
-    provider = model({'problems': [RUBRIC]})                      # the written one's rubric only
+    provider = model({'problems': [RUBRIC]})
     body = client.post(URL, {'title': 'Đề Hoá HK1', 'questions': [
         {**CHOICE, 'answer': 'b'}, {**TF, 'answer': {'a': True, 'b': False}}, {**SHORT, 'answer': '-0,7'},
         WRITTEN]}, format='json').json()
@@ -60,7 +53,7 @@ def test_a_word_paper_with_its_key_is_sat_without_asking_for_answers(client, mod
     assert (body['template'], body['notebook_title'], body['dropped']) == ('paper', 'Đề Hoá HK1', [])
     assert round(sum(r['points'] for r in body['paper']), 2) == 10
     assert body['paper'][0]['options'] == ['A. Na', 'B. K']
-    assert len(provider.prompts) == 1                              # no request for the keyed ones
+    assert len(provider.prompts) == 1
 
 
 def test_a_photos_answers_are_found_in_one_request(client, model):
@@ -69,7 +62,7 @@ def test_a_photos_answers_are_found_in_one_request(client, model):
     body = client.post(URL, {'title': 'Ảnh đề', 'questions': [{**CHOICE, 'hint': 'A'}, TF, SHORT]},
                        format='json').json()
     assert len(provider.prompts) == 1
-    assert 'may be misread' in provider.prompts[0]                 # the photo's key only as a hint
+    assert 'may be misread' in provider.prompts[0]
     test = MockTest.objects.get(id=body['id'])
     assert [r.correct_answer for r in test.paper.order_by('order')][::2] == ['B. K', '-0,7']
 
@@ -82,7 +75,7 @@ def test_a_question_whose_answer_is_not_found_is_left_out(client, model):
 
 
 def test_what_is_missed_stays_with_the_paper(client, model):
-    model()                                                        # all keyed: no request
+    model()
     body = client.post(URL, {'title': 'Đề Hoá HK1', 'questions': [
         {**CHOICE, 'answer': 'B'}, {**SHORT, 'answer': '4'}]}, format='json').json()
     rows = {r['section']: r['id'] for r in body['paper']}
@@ -93,11 +86,10 @@ def test_what_is_missed_stays_with_the_paper(client, model):
     review = client.post(f'{url}/submit/').json()
 
     assert review['mistake_count'] == 1
-    assert not Exercise.objects.exists()                           # nothing sent to practice
+    assert not Exercise.objects.exists()
 
 
 def test_a_papers_words_are_shown_as_printed(client, model):
-    """No tidying of the paper's own text: "Zn – Cu" stays a dash."""
     model()
     body = client.post(URL, {'title': 'Đề', 'questions': [
         {**SHORT, 'text': 'Cho pin điện hoá Zn – Cu.', 'answer': '1'},

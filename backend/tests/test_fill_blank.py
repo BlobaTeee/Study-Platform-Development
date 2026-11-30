@@ -1,10 +1,3 @@
-"""Typing a missing word: moved from flashcards to quizzes (2026-11-26).
-
-A new deck is question-and-answer only. A quiz mixes in a few blanks: one
-sentence from the document with a key term hidden, typed in, and marked
-right when the word is right or only off by an accent or one slip. Live
-rounds and mock tests need options to choose from, so they leave blanks out.
-"""
 import pytest
 
 from flashcards.models import Flashcard
@@ -70,10 +63,10 @@ def test_a_quiz_asks_for_some_blanks_and_keeps_a_sound_one(client, notebook, mon
 
 
 @pytest.mark.parametrize('broken', [
-    {**BLANK_Q, 'question_text': 'Usability goals measure whether a product is effective.'},   # no blank
-    {**BLANK_Q, 'question_text': 'Usability goals are ___, ___ and easy to learn.'},           # two blanks
-    {**BLANK_Q, 'question_text': 'An effective product is ___, safe and easy to learn.'},      # answer visible
-    {**BLANK_Q, 'correct_answer': 'effective in every one of the situations it is used in'},   # not a key term
+    {**BLANK_Q, 'question_text': 'Usability goals measure whether a product is effective.'},
+    {**BLANK_Q, 'question_text': 'Usability goals are ___, ___ and easy to learn.'},
+    {**BLANK_Q, 'question_text': 'An effective product is ___, safe and easy to learn.'},
+    {**BLANK_Q, 'correct_answer': 'effective in every one of the situations it is used in'},
 ])
 def test_a_broken_blank_is_left_out(client, notebook, monkeypatch, broken):
     _use(monkeypatch, 'questions', [broken, CHOICE_Q])

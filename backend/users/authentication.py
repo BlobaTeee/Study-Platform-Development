@@ -21,12 +21,6 @@ def _get_jwk_client():
 
 
 def user_for_token(token: str):
-    """The Django user behind a Supabase access token, provisioned on first
-    sight. Shared by the DRF authentication class and the Socket.IO server,
-    so a token means the same thing over HTTP and over a socket.
-
-    Raises AuthenticationFailed when the token is unusable.
-    """
     try:
         signing_key = _get_jwk_client().get_signing_key_from_jwt(token)
         payload = jwt.decode(
@@ -43,7 +37,6 @@ def user_for_token(token: str):
         raise AuthenticationFailed('Supabase token is missing a subject claim.')
 
     email = payload.get('email') or ''
-    # Email sign-ups carry `username`; Google/GitHub carry a name instead.
     meta = payload.get('user_metadata') or {}
     username = (
         next((meta[k] for k in ('username', 'full_name', 'name', 'user_name')
@@ -54,7 +47,6 @@ def user_for_token(token: str):
     profile = UserProfile.objects.filter(supabase_uid=supabase_uid).select_related('user').first()
     if profile:
         user = profile.user
-        # Email and display name are Supabase's to change; mirror them.
         changed = []
         if email and user.email != email:
             user.email = email
@@ -74,13 +66,6 @@ def user_for_token(token: str):
 
 
 class SupabaseJWTAuthentication(BaseAuthentication):
-    """Authenticates requests using a Supabase-issued access token.
-
-    Maps the Supabase user (by uid) to a local Django User, creating one
-    on first sight, so existing views/models that key off request.user
-    (ForeignKey(User)) continue to work unchanged.
-    """
-
     def authenticate(self, request):
         auth_header = request.META.get('HTTP_AUTHORIZATION', '')
         if not auth_header.startswith('Bearer '):
@@ -93,7 +78,4 @@ class SupabaseJWTAuthentication(BaseAuthentication):
         return (user_for_token(token), token)
 
     def authenticate_header(self, request):
-        # Advertise the Bearer scheme so DRF answers auth failures with 401
-        # (not 403). The frontend keys off 401 to redirect an expired session
-        # to login instead of showing a "can't reach the server" error.
         return 'Bearer'

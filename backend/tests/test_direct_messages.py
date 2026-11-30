@@ -1,4 +1,3 @@
-"""Nhắn riêng: chỉ giữa những người có chung ít nhất một sổ tay."""
 import pytest
 
 from notebooks.models import DirectMessage, NotebookMember
@@ -25,7 +24,6 @@ def test_two_people_in_the_same_notebook_can_message_each_other(client, other_cl
 
 
 def test_a_stranger_cannot_be_messaged(client, other_user, notebook):
-    # `notebook` is not shared: the two have nothing in common.
     assert _send(client, other_user).status_code == 403
     assert DirectMessage.objects.count() == 0
 
@@ -56,8 +54,6 @@ def test_you_cannot_message_yourself(client, user, shared_notebook):
     assert _send(client, user).status_code == 400
 
 
-# ---- what the chat launcher lists -------------------------------------------------
-
 def _overview(client):
     return client.get('/api/notebooks/chat/overview/').json()
 
@@ -65,7 +61,6 @@ def _overview(client):
 def test_the_overview_lists_the_people_you_share_study_material_with(client, other_user, shared_notebook):
     body = _overview(client)
 
-    # Groups are chat groups, not notebooks: there is none until one is made.
     assert body['groups'] == []
     assert [p['user_id'] for p in body['people']] == [other_user.id]
     assert body['people'][0]['name']

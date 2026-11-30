@@ -21,7 +21,6 @@ def title_from_filename(filename: str) -> str:
 
 
 def extract_text_from_document(file_path: str, file_type: str) -> tuple[str, int]:
-    """Return (full_text, page_or_slide_count) for pdf, docx, or pptx."""
     if file_type == 'pdf':
         return extract_text_from_pdf(file_path)
     if file_type == 'docx':
@@ -50,7 +49,6 @@ def _extract_docx(file_path: str) -> tuple[str, int]:
                     parts.append(text)
 
     full_text = '\n\n'.join(parts).strip()
-    # Word docs have no page count without rendering; use 0 in DB (UI hides "pages")
     return full_text, 0
 
 

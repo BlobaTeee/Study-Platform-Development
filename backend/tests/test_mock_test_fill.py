@@ -1,11 +1,3 @@
-"""Thi thử: xin bao nhiêu câu thì đề có đúng bấy nhiêu câu.
-
-When the notebook holds fewer questions than the paper asks for, the
-shortfall is generated before the paper is drawn. Each round adds to the
-pool: it reads parts of the documents earlier rounds did not, is told what
-is already asked, and once the material runs thin it asks about the same
-facts from other angles rather than giving up.
-"""
 import re
 
 import pytest
@@ -22,7 +14,6 @@ LONG = ' '.join(f'Paragraph {i} explains how usability goal number {i % 7} is me
 
 
 class _Writer:
-    """Writes as many new questions as it is asked for, all different."""
     name = 'stub'
 
     def __init__(self):
@@ -107,8 +98,6 @@ def test_later_rounds_read_other_parts_of_the_document(client, lecture, writer):
 
 
 def test_thin_material_is_asked_about_from_other_angles(client, user, writer):
-    # A short note, already made into a quiz: every passage it has has been
-    # asked about once, so more questions must come from other angles.
     nb = Notebook.objects.create(user=user, title='Short')
     note = make_source(nb, 'Note', ' '.join(f'Fact {i}: cells divide by mitosis in step {i % 3}.' for i in range(60)))
     client.post(f'/api/notebooks/notebooks/{nb.id}/generate_quiz/',
@@ -120,8 +109,6 @@ def test_thin_material_is_asked_about_from_other_angles(client, user, writer):
 
 
 def test_pressing_make_quiz_still_replaces_the_documents_quiz(client, lecture, writer):
-    # Topping up a paper adds; the student's own "make a quiz" press keeps
-    # replacing, so a document does not stack quizzes from repeated presses.
     ids = list(lecture.sources.values_list('id', flat=True))
     for _ in range(2):
         client.post(f'/api/notebooks/notebooks/{lecture.id}/generate_quiz/',
@@ -131,9 +118,6 @@ def test_pressing_make_quiz_still_replaces_the_documents_quiz(client, lecture, w
 
 
 def test_a_big_round_is_split_into_requests_a_model_answers_in_time(client, lecture, writer, settings):
-    # One request for 32 questions timed out on every model, then nothing.
-    # No request asks for more than a model writes in time; the rest go in
-    # parallel requests.
     _start(client, lecture, 30)
 
     sizes = [int(re.search(r'Create exactly (\d+)', p).group(1)) for p in writer.prompts]

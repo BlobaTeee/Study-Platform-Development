@@ -1,12 +1,3 @@
-"""Chỗ hay nhầm: what the student keeps confusing, read from the wrong answers they chose.
-
-A wrong answer says more than "wrong": the option picked is what the
-student took the right answer to be. When the same mix-up shows in two or
-more different questions, it is a misconception worth naming ("you mix up
-usability goals with UX goals"), with contrast cards that set the two side
-by side. One request per notebook finds them, and is asked again only when
-the wrong answers change.
-"""
 import pytest
 from django.utils import timezone
 
@@ -88,7 +79,6 @@ def test_a_mix_up_seen_in_several_questions_is_named(client, user, notebook, fin
     assert item['difference'].startswith('Usability goals are about')
     assert item['evidence'] == 3
     assert 'Which is a usability goal?' in item['examples']
-    # The prompt shows the student's actual choices: that is the evidence.
     assert 'Enjoyment' in finder.prompts[-1] and 'Efficiency' in finder.prompts[-1]
 
 
@@ -103,7 +93,7 @@ def test_answers_the_model_made_up_are_not_evidence(client, user, notebook, find
     finder.reply = {'misconceptions': [dict(FOUND['misconceptions'][0], answers=[1, 99, 0])]}
     _sat(user, notebook)
 
-    assert _listed(client) == []        # one real answer left: not enough
+    assert _listed(client) == []
 
 
 def test_too_few_wrong_answers_asks_nothing(client, user, notebook, finder):
@@ -152,7 +142,6 @@ def test_contrast_cards_are_made_once_and_opened(client, user, notebook, finder)
     cards = Flashcard.objects.filter(id__in=ids)
     assert all(c.user == user and c.notebook_id == notebook.id and not c.archived for c in cards)
     assert {c.question for c in cards} == {c['question'] for c in FOUND['misconceptions'][0]['cards']}
-    # Tied to the document the mix-up came from, so the study page can scope them.
     assert all(list(c.sources.values_list('id', flat=True)) == [notebook.sources.first().id] for c in cards)
 
 
@@ -166,9 +155,6 @@ def test_an_unknown_misconception_cannot_make_cards(client, user, notebook, find
 
 
 def test_the_page_never_waits_for_the_model(client, user, notebook, finder, settings):
-    # A model can hold a request for minutes. Asked for the first time, the
-    # page answers at once that the finding is on its way, and the request
-    # runs on its own; the next look shows the result.
     from quizzes.services import misconceptions as mc
     settings.MISCONCEPTIONS_IN_BACKGROUND = True
     _sat(user, notebook)
@@ -183,7 +169,6 @@ def test_the_page_never_waits_for_the_model(client, user, notebook, finder, sett
 
 
 def test_the_same_mix_up_seen_both_ways_is_one_item(client, user, notebook, finder):
-    # "Took an acid for a base" and "took a base for an acid" are one confusion.
     a = dict(FOUND['misconceptions'][0], confused='Acids', answers=[1, 2],
              **{'with': 'Bases'}, cards=[{'question': 'Acid or base: pH 2?', 'answer': 'Acid'}])
     b = dict(FOUND['misconceptions'][0], confused='Bases', answers=[3, 4],

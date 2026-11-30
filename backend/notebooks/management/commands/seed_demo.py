@@ -1,20 +1,3 @@
-"""Give one account weeks of believable study history, for a live demo.
-
-    python manage.py seed_demo --email demo@example.com [--reset] [--days 18]
-
-The progress features (study calendar, forgotten cards, mix-ups, test-day
-forecast) only have something to show after weeks of use. This builds that
-for one account: three notebooks of two documents each, written from SciQ
-(real science questions with their supporting passages, already in
-datasets/processed), with cards, quizzes and a simulated student who
-studies most evenings, keeps forgetting one topic, sits a few mock tests and
-has a test coming up.
-
-The account must exist already: sign up and sign in once, so the backend has
-provisioned it. Nothing else is touched, no AI request is made, and an
-account that already has notebooks is refused unless --reset is given, which
-first deletes that account's study data.
-"""
 import random
 import re
 from datetime import datetime, time, timedelta
@@ -27,7 +10,6 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-#: (notebook, [(document title, keywords that pick its passages)]).
 PLAN = [
     ('Biology', [('Cells and genetics', ('cell', 'dna', 'gene', 'protein', 'chromosome')),
                  ('Evolution and ecosystems', ('evolution', 'species', 'ecosystem', 'population', 'natural selection'))]),
@@ -36,11 +18,7 @@ PLAN = [
     ('Physics', [('Forces and motion', ('force', 'motion', 'velocity', 'acceleration', 'gravity')),
                  ('Energy and waves', ('energy', 'wave', 'light', 'heat', 'frequency'))]),
 ]
-#: The topic the simulated student keeps forgetting.
 WEAK_DOCUMENT = 'Chemical reactions'
-#: Two ideas the student keeps mixing up, per document: its quiz carries
-#: SciQ questions whose answer is one and a distractor the other, and a wrong
-#: answer there picks the other one. That is what "What you mix up" finds.
 CONFUSIONS = {'Chemical reactions': ('acid', 'base'), 'Cells and genetics': ('mitosis', 'meiosis')}
 CONFUSION_QUESTIONS = 5
 PASSAGES_PER_DOCUMENT = 32
@@ -98,7 +76,7 @@ def _clear(user):
     FeynmanAttempt.objects.filter(user=user).delete()
     StudyStreak.objects.filter(user=user).delete()
     Quiz.objects.filter(user=user).delete()
-    Notebook.objects.filter(user=user).delete()       # sources and cards go with them
+    Notebook.objects.filter(user=user).delete()
 
 
 def _build_content(user, rows, rng) -> list[dict]:
@@ -144,7 +122,6 @@ def _build_content(user, rows, rng) -> list[dict]:
                 rng.shuffle(options)
                 text, kind = r['question'], 'multiple_choice'
                 if order >= len(mixed) and order % 4 == 3:
-                    # Every fourth question is a blank to type, from the passage itself.
                     answer = r['correct_answer'].strip()
                     sentence = next((s for s in _sentences(r['support']) if answer.lower() in s.lower()), '')
                     blanked = re.sub(re.escape(answer), '___', sentence, count=1, flags=re.I) if sentence else ''
@@ -161,14 +138,12 @@ def _build_content(user, rows, rng) -> list[dict]:
 
 
 def _swaps(row, a: str, b: str) -> bool:
-    """The answer is about one idea and a distractor about the other."""
     distractors = [row['distractor1'], row['distractor2'], row['distractor3']]
     right = row['correct_answer'].lower()
     return any((a in right and b in d.lower()) or (b in right and a in d.lower()) for d in distractors)
 
 
 def _opposite(question, confusion) -> str | None:
-    """The option naming the other idea of the pair, if there is one."""
     if not confusion:
         return None
     a, b = confusion
@@ -190,14 +165,6 @@ def _words(text: str) -> set[str]:
 
 
 def _explanation(support: str, question: str, answer: str) -> str:
-    """The passage's sentence that gives the answer, for a card or question.
-
-    SciQ passages often open with something else ("The warm-air vent is placed
-    near the floor..."), so the first sentence would explain nothing. Prefer a
-    sentence that names the answer, then the one sharing most words with the
-    question. A wrong explanation is worse than none, so with neither it is
-    left blank.
-    """
     asked = _words(question)
     pattern = re.compile(rf'\b{re.escape(answer.strip())}\b', re.I) if answer.strip() else None
 
@@ -212,9 +179,6 @@ def _explanation(support: str, question: str, answer: str) -> str:
 
 
 def _simulate(user, documents, days, rng):
-    """A student who studies most evenings: due cards plus a few new ones,
-    recalled with the chance FSRS gives (much less for the weak topic), a
-    mock test every few days, and a planned test ahead."""
     from ml_pipeline.fsrs_model import RATING, replay, retrievability
     from quizzes.models import MockTest, MockTestQuestion, PlannedTest
     from study_sessions.models import CardReview
@@ -224,15 +188,13 @@ def _simulate(user, documents, days, rng):
     today = timezone.localdate()
     tz = timezone.get_current_timezone()
     mock_days = [days // 3, (2 * days) // 3, days - 2]
-    # Chemistry, Biology, Chemistry: the two notebooks with a mix-up, so it
-    # shows in more than one sitting.
     mock_notebooks = [documents[2]['notebook'].id, documents[0]['notebook'].id, documents[2]['notebook'].id]
 
     for back in range(days, 0, -1):
         day = today - timedelta(days=back)
         evening = timezone.make_aware(datetime.combine(day, time(19, 0)), tz)
         if rng.random() < 0.22 and back not in (1, 2):
-            continue                                   # a day off
+            continue
         due = []
         for card, weak in all_cards:
             if card.id in history:
@@ -265,12 +227,8 @@ def _simulate(user, documents, days, rng):
 
 
 def _sit_mock_test(user, documents, nb_id, when, rng, MockTest, MockTestQuestion):
-    """Ten questions from one notebook, every mix-up question among them. The
-    weak topic goes worse, and a mix-up question is mostly answered with the
-    other idea of the pair."""
     docs = [d for d in documents if d['notebook'].id == nb_id]
     mixups = [(q, d) for d in docs for q in d['questions'] if q.id in d['confusing']]
-    # A typed blank has no options to sit on a paper.
     rest = [(q, d) for d in docs for q in d['questions']
             if q.id not in d['confusing'] and q.question_type != 'fill_blank']
     paper = mixups + rng.sample(rest, max(0, min(10 - len(mixups), len(rest))))

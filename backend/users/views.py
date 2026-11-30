@@ -9,12 +9,6 @@ from .serializers import UserProfileSerializer
 
 logger = logging.getLogger(__name__)
 
-# Sign-up and sign-in are Supabase's: the frontend obtains a JWT there and
-# `users.authentication.SupabaseJWTAuthentication` provisions the Django user
-# on first request. The password-based register/token endpoints that used to
-# live here created a second Django user for the same email — one that could
-# never authenticate — so they are gone rather than merely unused.
-
 
 class UserProfileViewSet(viewsets.ModelViewSet):
     serializer_class = UserProfileSerializer
@@ -32,14 +26,6 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
     def _delete_account(self, request):
-        """Everything of theirs, here and at Supabase.
-
-        The auth user goes first: if that fails nothing local is touched, so
-        the student can simply try again. Without a service-role key (dev
-        boxes) the local data still goes and the leftover auth row is logged
-        for the operator — a student who asked to be deleted must not be
-        told no because of our configuration.
-        """
         from .services import supabase_admin
 
         user = request.user
@@ -52,7 +38,7 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         else:
             logger.warning('SUPABASE_SERVICE_ROLE_KEY not set: auth user %s left at Supabase '
                            'after local deletion', uid)
-        user.delete()  # cascades to profile, notebooks, cards, quizzes, tests
+        user.delete()
         return Response(status=204)
 
     @action(detail=False, methods=['put'])

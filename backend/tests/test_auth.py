@@ -1,5 +1,3 @@
-"""The Supabase token is the front door: a valid one provisions a Django user
-on first sight and keeps its email in step afterwards."""
 import types
 
 import pytest
@@ -18,7 +16,6 @@ URL = '/api/users/profiles/me/'
 
 @pytest.fixture
 def accept_token(monkeypatch):
-    """Make any bearer token decode to the payload given, without JWKS."""
     def _accept(payload):
         fake_key = types.SimpleNamespace(key='unused')
         monkeypatch.setattr(authentication, '_get_jwk_client',
@@ -48,8 +45,6 @@ def test_first_request_provisions_a_user_and_profile(accept_token):
 
 
 def test_a_google_or_github_sign_in_is_named_from_the_providers_metadata(accept_token):
-    # OAuth sign-ups carry no `username`; Google sets full_name, GitHub
-    # user_name. Neither should fall through to the raw email prefix.
     accept_token({'sub': UID, 'email': 'lan.nguyen@gmail.com',
                   'user_metadata': {'full_name': 'Lan Nguyễn', 'name': 'Lan Nguyễn',
                                     'avatar_url': 'https://x/y.png'}})

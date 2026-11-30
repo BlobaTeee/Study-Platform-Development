@@ -1,11 +1,3 @@
-"""Reading a document's content in the page language.
-
-A document keeps its own language: its key points, summary and map reasons
-are written in it. When the page is in the other language, the page asks
-for those texts translated. A model on this machine translates each text
-once; the result is kept, so the same text costs nothing the next time.
-Texts already in the page language come back as they are.
-"""
 import pytest
 
 from notebooks.models import Translation
@@ -15,8 +7,6 @@ URL = '/api/notebooks/translate/'
 
 
 class Machine:
-    """Translates by tagging each text; counts calls and texts."""
-
     def __init__(self, fail=False):
         self.fail, self.calls, self.seen = fail, 0, []
 
@@ -58,7 +48,6 @@ def test_english_texts_come_back_in_vietnamese_in_order(client, machine):
 
 
 def test_a_short_label_is_read_by_its_letters(client, machine):
-    # A label alone has too few words to tell; Vietnamese marks say Vietnamese, none says English.
     machine()
     res = client.post(URL, {'texts': ['Phase Change Energy', 'Năng lượng chuyển pha'], 'to': 'vi'}, format='json')
     assert res.json()['translations'] == ['[en>vi] Phase Change Energy', 'Năng lượng chuyển pha']
@@ -120,8 +109,6 @@ def test_blank_texts_and_other_languages_pass_through(client, machine):
     assert m.calls == 0
 
 
-# A short answer alone is a word without a sense ("Force" → "Buộc"); with its
-# question the model reads it as the question means it.
 Q = 'What is required to change the angular velocity of an object?'
 
 
@@ -169,7 +156,6 @@ def test_bad_contexts_are_refused(client, machine, body):
 def test_a_typed_answer_is_put_in_the_language_of_its_question(machine):
     from notebooks.services.translate import into_language_of
     machine()
-    # Asked with the question in the answer's own language: a prompt in two languages confuses the model.
     assert into_language_of('lực', Q) == f'[vi>en as the answer to: [en>vi] {Q}] lực'
     assert into_language_of('force', Q) is None
 

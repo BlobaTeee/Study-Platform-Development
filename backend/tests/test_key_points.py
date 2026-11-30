@@ -1,14 +1,3 @@
-"""Ý chính của tài liệu: AI đọc cả tài liệu một lần rồi rút ra các ý chính.
-
-Questions used to come from three passages picked by word statistics out of
-the first 18,000 characters, so most of a long document was never asked
-about and the picks followed keyword density, not importance. Now the model
-reads the whole document once and lists its main ideas, core first, each
-with a quote from the text as evidence. A quote that is not in the
-document means the idea was not either, so it is dropped. The list is kept
-on the source: an upload gets it in the request that already writes the
-overview, and an older document gets it the first time it is needed.
-"""
 import pytest
 
 from notebooks.models import Source
@@ -20,7 +9,7 @@ pytestmark = pytest.mark.django_db
 INTRO = 'Mobile phones are a lifeline for homeless young people. '
 FILLER = 'This sentence only fills space in the middle of the lecture. ' * 400
 ENDING = 'Depleted batteries undermine the safety a phone provides. '
-DOC = INTRO * 3 + FILLER + ENDING * 3      # the ending sits past 18,000 characters
+DOC = INTRO * 3 + FILLER + ENDING * 3
 
 
 class _Reader:
@@ -85,7 +74,6 @@ def test_a_point_whose_quote_is_not_in_the_document_is_dropped(reader):
 
 
 def test_small_differences_in_a_quote_still_find_it(reader):
-    # Models straighten quotes and change spacing when copying.
     reader.points = [{'point': 'Phones are a lifeline.', 'importance': 'core',
                       'quote': '  mobile phones are a LIFELINE for homeless young people'}]
     assert len(read_document(DOC, 'Lecture')['key_points']) == 1
@@ -148,7 +136,7 @@ def test_an_older_document_can_be_read_on_request(client, user, notebook, reader
     assert res.json()['key_points'][0]['importance'] == 'core'
     assert len(reader.prompts) == 1
     client.post(f'/api/notebooks/sources/{source.id}/read/')
-    assert len(reader.prompts) == 1          # read once, then kept
+    assert len(reader.prompts) == 1
 
 
 def test_reading_on_request_says_so_when_it_cannot(client, user, notebook, monkeypatch):
