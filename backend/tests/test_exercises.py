@@ -1,10 +1,3 @@
-"""Practice problems: apply a document to a case it does not spell out, solve
-in steps, and be graded against a rubric written with the problem.
-
-The model is scripted here; what is tested is everything around it: which
-problems are kept, what the page may see, how a grade is read, when the
-solution unlocks, and what Progress counts.
-"""
 from datetime import timedelta
 
 import pytest
@@ -33,8 +26,6 @@ def problem(prompt, difficulty, quotes, solution=None):
 
 
 class Scripted:
-    """Answers each request with the next reply in the script."""
-
     def __init__(self, *replies):
         self.replies = list(replies)
         self.prompts = []
@@ -74,8 +65,6 @@ def _exercise(user, notebook, prompt='Company A delivered 20 days late. What can
                    'mistakes': []})
 
 
-# ---- writing problems -----------------------------------------------------------------
-
 def test_three_problems_come_from_a_document_easiest_first(client, model, contract):
     provider = model({'problems': [
         problem('Company A shipped 20 days late. Advise the buyer B on its options.', 'hard', [Q1, Q3]),
@@ -92,7 +81,7 @@ def test_three_problems_come_from_a_document_easiest_first(client, model, contra
     saved = Exercise.objects.get(prompt__startswith='Company A shipped')
     assert saved.source == contract and saved.origin == 'document'
     assert saved.reference['language'] == 'en'
-    assert [m['type'] for m in saved.reference['mistakes']] == ['concept']   # unknown type dropped
+    assert [m['type'] for m in saved.reference['mistakes']] == ['concept']
 
 
 def test_a_checkpoint_the_document_does_not_say_is_dropped(client, model, contract):
@@ -106,14 +95,12 @@ def test_a_checkpoint_the_document_does_not_say_is_dropped(client, model, contra
     res = client.post('/api/exercises/generate/', {'source_id': contract.id}, format='json')
 
     kept = Exercise.objects.get()
-    assert len(res.json()['results']) == 1       # the second kept only one grounded checkpoint
+    assert len(res.json()['results']) == 1
     assert [c['basis'] for c in kept.reference['checkpoints']] == [Q1, Q3]
     assert [c['id'] for c in kept.reference['checkpoints']] == [1, 2]
 
 
 def test_an_overloaded_ai_does_not_promise_to_keep_what_was_never_typed(client, model, contract):
-    """Problems written from a document: the student typed nothing, so the
-    message must not say "what you wrote is kept" (seen on 2026-11-24)."""
     model(RuntimeError('Every Gemini model was busy: 503 UNAVAILABLE. high demand'))
     res = client.post('/api/exercises/generate/', {'source_id': contract.id}, format='json')
     assert res.status_code == 503
@@ -121,8 +108,6 @@ def test_an_overloaded_ai_does_not_promise_to_keep_what_was_never_typed(client, 
 
 
 def test_a_document_without_main_ideas_is_read_for_them_first(client, model, contract, monkeypatch):
-    """The problems come from the main ideas, read now and kept, not from
-    the document's opening (a scanned book's is its table of contents)."""
     ideas = {'summary': 'Late delivery.', 'key_points': [
         {'point': 'A late delivery is a breach.', 'label': 'Late delivery', 'importance': 'core', 'quote': Q1}]}
     provider = model(ideas, {'problems': []})
@@ -132,7 +117,7 @@ def test_a_document_without_main_ideas_is_read_for_them_first(client, model, con
 
     contract.refresh_from_db()
     assert [p['label'] for p in contract.key_points] == ['Late delivery']
-    assert '- A late delivery is a breach.' in provider.prompts[1]      # written from the idea
+    assert '- A late delivery is a breach.' in provider.prompts[1]
 
 
 def test_nothing_usable_is_an_error_and_nothing_is_saved(client, model, contract):
@@ -183,15 +168,13 @@ def test_an_own_problem_gets_a_rubric_and_belongs_to_no_notebook(client, model, 
     body = res.json()
     assert body['origin'] == 'own' and body['checkpoint_count'] == 2
     assert body['notebook_id'] is None and body['notebook_title'] == ''
-    assert body['solution'] is None              # hidden until solved
-    _exercise(user, notebook)                    # a document problem, not listed with them
+    assert body['solution'] is None
+    _exercise(user, notebook)
     own = client.get('/api/exercises/?own=1').json()['results']
     assert [e['id'] for e in own] == [body['id']]
     everything = client.get('/api/exercises/').json()['results']
     assert [(e['origin'], e['notebook_title']) for e in everything] == [('own', ''), ('document', 'Biology')]
 
-
-# ---- grading -----------------------------------------------------------------------------
 
 def test_reaching_every_checkpoint_first_time_is_mastered(client, model, user, notebook):
     ex = _exercise(user, notebook)
@@ -219,7 +202,7 @@ def test_a_wrong_step_is_named_and_the_solution_stays_hidden(client, model, user
     assert result == {'verdict': 'needs_work', 'met': [1], 'first_wrong_step': 2, 'error_type': 'concept',
                       'detail': 'Ending the contract needs more than fourteen days of delay.', 'hint': 'How late was A?',
                       'quote': '', 'quote_step': None}
-    assert body['attempts'][-1]['steps'] == ['A is in breach.', 'B must wait a month.']   # blank step dropped
+    assert body['attempts'][-1]['steps'] == ['A is in breach.', 'B must wait a month.']
     assert body['solution'] is None
     assert [c['id'] for c in body['met_checkpoints']] == [1]
     listed = client.get(f'/api/exercises/?notebook={notebook.id}').json()['results']
@@ -286,6 +269,24 @@ def test_passing_after_a_miss_comes_back_later(client, model, user, notebook):
     assert body['status'] == 'revisit' and body['solution']
 
 
+def test_solved_after_a_miss_counts_as_done_until_it_falls_due(client, model, user, notebook):
+    solved, peeked = _exercise(user, notebook), _exercise(user, notebook)
+    model({'met': [1], 'first_wrong_step': 2, 'error_type': 'concept', 'detail': 'x', 'hint': 'y'},
+          {'met': [1, 2], 'first_wrong_step': None})
+    client.post(f'/api/exercises/{solved.id}/submit/', {'steps': ['A is in breach.', 'B waits.']}, format='json')
+    client.post(f'/api/exercises/{solved.id}/submit/', {'steps': ['A is in breach.', 'B ends it.']}, format='json')
+    ExerciseAttempt.objects.create(exercise=peeked, kind='reveal')
+    Exercise.objects.filter(pk=peeked.pk).update(status='revisit', revisit_on=timezone.localdate() + timedelta(days=3))
+
+    listed = {p['id']: p for p in client.get(f'/api/exercises/?notebook={notebook.id}').json()['results']}
+    assert listed[solved.id]['status'] == 'revisit' and listed[solved.id]['solved'] is True
+    assert listed[peeked.id]['solved'] is False
+
+    Exercise.objects.filter(pk=solved.pk).update(revisit_on=timezone.localdate())
+    listed = {p['id']: p for p in client.get(f'/api/exercises/?notebook={notebook.id}').json()['results']}
+    assert listed[solved.id]['due'] is True and listed[solved.id]['solved'] is False
+
+
 def test_a_failed_grade_keeps_nothing_and_says_so(client, model, user, notebook):
     ex = _exercise(user, notebook)
     model(RuntimeError('timed out'))
@@ -322,8 +323,6 @@ def test_someone_elses_problem_is_not_found(other_client, user, notebook):
     assert other_client.post(f'/api/exercises/{ex.id}/submit/', {'steps': ['x']}, format='json').status_code == 404
 
 
-# ---- what Progress counts ------------------------------------------------------------------
-
 def test_mistakes_are_counted_by_type_per_notebook(client, user, notebook):
     ex = _exercise(user, notebook)
     for kind in ('concept', 'concept', 'execution'):
@@ -350,8 +349,6 @@ def test_own_problems_mistakes_share_a_line_of_their_own(client, user, notebook)
         {'type': 'execution', 'count': 1, 'exercise_ids': [own.id]}]}]
 
 
-# ---- the leak check, on its own -------------------------------------------------------------
-
 def test_a_number_the_problem_never_gave_is_a_leak(user, notebook):
     ex = _exercise(user, notebook, prompt='Solve 2x + 3 = 11.', solution=['2x = 8', 'x = 4'])
     assert leaks('Is x equal to 4?', ex)
@@ -365,8 +362,6 @@ def test_the_fallback_hint_speaks_the_problems_language(user, notebook):
 
 
 def test_the_wrong_step_is_found_by_its_quote_when_the_number_is_off(user, notebook):
-    # Graders often name the right step in words and give its number off by
-    # one; the quoted step is the one to trust.
     from exercises.services.grading import clean_grade
     ex = _exercise(user, notebook)
     steps = ['A and B had a contract.', 'A breached it by delivering late.', 'Damages are what A gained.']
@@ -374,7 +369,6 @@ def test_the_wrong_step_is_found_by_its_quote_when_the_number_is_off(user, noteb
              'error_type': 'concept', 'detail': 'Damages compensate loss.', 'hint': 'What did B lose?'}
     graded = clean_grade(reply, ex, steps)
     assert graded['first_wrong_step'] == 3
-    # Kept so an evaluation can tell a quote that matched from one that did not.
     assert graded['quote'] == 'Damages are what A gained' and graded['quote_step'] == 3
 
 
@@ -388,8 +382,6 @@ def test_a_quote_that_matches_no_step_leaves_the_number_alone(user, notebook):
 
 
 def test_the_grader_is_told_a_right_step_before_a_wrong_one_is_not_the_wrong_step(model, user, notebook):
-    # Measured on the hand-made set: graders pointed at the last right step
-    # before the slip (econ-1/2 quoted "40 per year" for "40 x 3 = 160").
     from exercises.services.grading import grade
     provider = model({'met': [1, 2], 'first_wrong_step': None})
     grade(_exercise(user, notebook), ['A is in breach.', 'B may end it.'])
@@ -397,8 +389,6 @@ def test_the_grader_is_told_a_right_step_before_a_wrong_one_is_not_the_wrong_ste
     assert 'contains a mistake itself' in prompt
     assert 'a right step that is followed by a wrong one is not the wrong step' in prompt.lower()
 
-
-# ---- answer format: steps or points, by subject ----------------------------------------
 
 def test_problems_are_asked_to_suit_the_subject_and_vary_in_kind(client, model, contract):
     provider = model({'problems': [
@@ -430,7 +420,7 @@ def test_a_points_problem_keeps_its_format_and_the_page_is_told(client, model, c
 
 
 def test_a_problem_saved_before_formats_reads_as_steps(client, user, notebook):
-    ex = _exercise(user, notebook)                          # its reference has no "format"
+    ex = _exercise(user, notebook)
     assert client.get(f'/api/exercises/{ex.id}/').json()['answer_format'] == 'steps'
 
 
@@ -454,8 +444,6 @@ def test_a_steps_answer_is_numbered_by_sentence_too(model, user, notebook):
     prompt = provider.prompts[0]
     assert 'Sentence 1: A is in breach.' in prompt and 'separate reasons or arguments' not in prompt
 
-
-# ---- free text: the answer as written, cut into sentences ------------------------------
 
 def test_sentences_end_at_a_stop_followed_by_a_space():
     from exercises.services.common import split_sentences
@@ -528,15 +516,11 @@ def test_an_empty_answer_is_refused(client, user, notebook):
 
 
 def test_the_grader_is_told_a_true_but_unneeded_sentence_is_not_a_mistake(model, user, notebook):
-    # Seen with free text: all three checkpoints met, yet a true side remark
-    # ("the highlands are higher, so colder") was flagged and the answer failed.
     from exercises.services.grading import grade
     provider = model({'met': [1, 2], 'first_wrong_step': None})
     grade(_exercise(user, notebook), ['A is in breach.', 'B may end it.', 'Contracts are old.'])
     assert 'true but not needed' in provider.prompts[0]
 
-
-# ---- answer kinds: choice, true/false, short ---------------------------------------------
 
 CHOICE_TEXT = ('Chọn một phương án đúng.\nMột vật rơi tự do từ độ cao 20 m, lấy g = 10 m/s². Thời gian rơi là\n'
                'A. 1 s   B. 2 s   C. 4 s   D. 20 s')
@@ -572,13 +556,13 @@ def test_a_choice_problem_shows_its_options_but_not_the_answer(client, model):
 
 def test_a_choice_is_checked_without_the_model_and_a_first_right_pick_is_mastered(client, model):
     body = _choice(client, model)
-    provider = model()                                   # any request would fail: the script is empty
+    provider = model()
     wrong = client.post(f"/api/exercises/{body['id']}/submit/", {'answer': 'C'}, format='json').json()
     assert wrong['attempts'][-1]['result']['verdict'] == 'needs_work'
     assert wrong['attempts'][-1]['result']['error_type'] == 'wrong_answer'
     right = client.post(f"/api/exercises/{body['id']}/submit/", {'answer': 'B'}, format='json').json()
     assert right['attempts'][-1]['result']['verdict'] == 'passed'
-    assert right['status'] == 'revisit'                  # not first try
+    assert right['status'] == 'revisit'
     assert right['answer_key'] == {'answer': 'B'}
     assert provider.prompts == []
 
@@ -640,8 +624,6 @@ def test_a_document_problem_stays_written(client, model, contract):
     assert client.get(f'/api/exercises/{ex.id}/').json()['answer_kind'] == 'written'
 
 
-# ---- a set picked from one photo or file ---------------------------------------------------
-
 def _keyed_choice():
     return {'complete': True, **RUBRIC, 'kind': 'choice',
             'prompt': 'Một vật rơi tự do từ độ cao 20 m, lấy g = 10 m/s². Thời gian rơi là',
@@ -672,10 +654,7 @@ def test_a_set_is_made_in_one_request_skips_what_is_missing_and_keeps_its_order(
 
 
 def test_a_set_goes_three_problems_per_request(client, model):
-    """Five answer keys in one reply ran past the deadline; three per request
-    keep each reply short, and the requests run side by side."""
     one = {'complete': True, **RUBRIC, 'kind': 'written', 'prompt': 'Giải thích vì sao mùa mưa ở Huế lệch với TP.HCM.'}
-    # The requests run in parallel, so any reply may answer any of them.
     provider = model(*[{'problems': [one] * 3}] * 3)
     texts = ['Giải thích vì sao mùa mưa ở Huế lệch với TP.HCM.'] * 7
 
@@ -686,8 +665,6 @@ def test_a_set_goes_three_problems_per_request(client, model):
 
 
 def test_a_set_sends_its_cut_figures_along_as_pictures(client, model):
-    """A description like "open-chain formula of a carbohydrate" does not say
-    which one; the model reads the figure itself."""
     import base64, io
     from PIL import Image
     out = io.BytesIO()
@@ -746,7 +723,6 @@ def test_a_problem_made_alone_has_no_set(client, user, notebook):
 
 
 def test_problems_from_one_document_lead_from_one_to_the_next(client, user, notebook, contract):
-    """Listed as one row, so each says where it stands among them."""
     made = [Exercise.objects.create(user=user, notebook=notebook, source=contract, origin='document',
                                     prompt=f'Problem {n}', reference={}) for n in range(3)]
     other = Exercise.objects.create(user=user, notebook=notebook, source=make_source(notebook, 'Other'),
@@ -781,8 +757,6 @@ def test_a_set_can_be_renamed_only_by_its_owner(client, user, model):
 
 
 def test_a_students_problem_keeps_its_dashes_and_table_rows(client, model):
-    """The style filter for the model's prose once turned "oxi hóa – khử" and
-    "pin Zn – Cu" into "oxi hóa, khử" and "Zn, Cu"."""
     text = ('Cặp oxi hóa – khử nào mạnh nhất trong pin Zn – Cu? Công 500 joule.\n'
             '| Cặp | Zn/Zn2+ |\n| --- | --- |\n| E (V) | -0,762 |')
     one = {'complete': True, **RUBRIC, 'kind': 'written', 'prompt': text}
@@ -794,7 +768,6 @@ def test_a_students_problem_keeps_its_dashes_and_table_rows(client, model):
 
 
 def test_the_papers_printed_answers_beat_the_models(client, model):
-    """On 2026-11-23 the model marked a statement true that the paper's key marks false."""
     tf_text = 'Isopropyl formate.\na) Chưng cất để tách ester.\nb) Là ester no, đơn chức.'
     provider = model({'problems': [
         {**_keyed_choice(), 'answer': 'C'},
@@ -811,7 +784,7 @@ def test_the_papers_printed_answers_beat_the_models(client, model):
     choice, tf, short = (Exercise.objects.get(id=e['id']).reference for e in body['results'])
     assert choice['answer'] == 'B' and choice['answer_from'] == 'paper'
     assert [st['answer'] for st in tf['statements']] == [True, False]
-    assert short['answer'] == '180' and short['accept'] == []       # the model's 182 is not kept
+    assert short['answer'] == '180' and short['accept'] == []
     assert "answer key gives: Problem 1: B; Problem 2: a true, b false; Problem 3: 180" in provider.prompts[0]
 
 
@@ -823,8 +796,6 @@ def test_a_set_without_printed_answers_keeps_the_models(client, model):
 
 
 def test_a_key_read_from_a_picture_is_only_a_hint(client, model):
-    """A key the model read off a picture may be misread: the model is told
-    of it but its own answer stands, and the set does not claim the paper."""
     provider = model({'problems': [{**_keyed_choice(), 'answer': 'C'}]})
     body = client.post('/api/exercises/own-set/', {'texts': [CHOICE_TEXT], 'answers': [None], 'hints': ['B']},
                        format='json').json()
@@ -843,8 +814,6 @@ def test_a_set_reply_sent_as_a_bare_list_still_makes_the_set(client, model):
 
 
 def test_a_keyed_recall_question_with_one_checkpoint_is_kept(client, model):
-    """"Protein có trong lòng trắng trứng là…" came back with one checkpoint
-    and was dropped (2026-11-25): a keyed problem is marked by its key."""
     model({'problems': [{**_keyed_choice(), 'solution': ['Rơi tự do: t = √(2h/g) = 2 s.'],
                          'checkpoints': [{'text': 'Tính đúng thời gian rơi', 'basis': ''}]}]})
     body = client.post('/api/exercises/own-set/', {'texts': [CHOICE_TEXT]}, format='json').json()
@@ -861,7 +830,6 @@ def test_a_written_problem_still_needs_two_checkpoints(client, model):
 
 
 def test_a_group_that_fails_is_asked_once_more(client, model):
-    """A request of a set that fails is retried before it is reported."""
     provider = model(RuntimeError('500 INTERNAL. Please retry.'), {'problems': [_keyed_choice()]})
     body = client.post('/api/exercises/own-set/', {'texts': [CHOICE_TEXT]}, format='json').json()
     assert len(body['results']) == 1 and body['skipped'] == []

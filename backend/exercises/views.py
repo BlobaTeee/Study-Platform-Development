@@ -19,18 +19,15 @@ from .services.common import PracticeUnavailable, answer_from
 
 
 def summary(exercise: Exercise) -> dict:
-    """A problem as a list shows it: never the rubric."""
     due = exercise.status == 'revisit' and exercise.revisit_on and exercise.revisit_on <= timezone.localdate()
     return {'id': exercise.id, 'notebook_id': exercise.notebook_id, 'source_id': exercise.source_id,
             'origin': exercise.origin, 'prompt': exercise.prompt, 'difficulty': exercise.difficulty,
-            # Where it came from, for the one list that holds every problem.
             'notebook_title': exercise.notebook.title if exercise.notebook else '',
             'source_title': exercise.source.title if exercise.source else '',
             'status': exercise.status, 'revisit_on': exercise.revisit_on, 'due': bool(due),
-            # Picked together from one file: the list shows them as one set.
             'set_key': exercise.set_key, 'set_title': exercise.set_title,
-            # Started but not yet solved, so a list does not call it untouched.
             'attempted': exercise.status == 'new' and grading.round_attempts(exercise).filter(kind='submit').exists(),
+            'solved': exercise.status == 'mastered' or (not due and grading.solved_this_round(exercise)),
             'created_at': exercise.created_at}
 
 
@@ -50,7 +47,6 @@ def detail(exercise: Exercise) -> dict:
         **summary(exercise),
         'attempts': attempts,
         'answer_kind': kind,
-        # What to choose from; which is right stays hidden until it is open.
         'options': [{'label': o['label'], 'text': o['text']} for o in ref.get('options', [])] if kind == 'choice' else [],
         'statements': [{'label': st['label'], 'text': st['text']} for st in ref.get('statements', [])]
         if kind == 'true_false' else [],
@@ -59,7 +55,6 @@ def detail(exercise: Exercise) -> dict:
         'figures': exercise.figures or [],
         'set': _set_position(exercise),
         'checkpoint_count': len(checkpoints),
-        # Reached checkpoints are named, as feedback; the rest stay hidden.
         'met_checkpoints': [c for c in checkpoints if c['id'] in met] if not is_open else checkpoints,
         'failed_submits': failed,
         'can_reveal': not is_open and failed >= grading.REVEAL_AFTER,
@@ -69,9 +64,6 @@ def detail(exercise: Exercise) -> dict:
 
 
 def _set_position(exercise: Exercise) -> dict | None:
-    """Where the problem stands in the set it was picked with, or among the
-    problems written from the same document (the list shows either as one
-    row), for "3 of 8" and the way to the next; None for one on its own."""
     if exercise.set_key:
         group = Exercise.objects.filter(user_id=exercise.user_id, set_key=exercise.set_key)
     elif exercise.origin == 'document' and exercise.source_id:
@@ -98,9 +90,6 @@ def _answer_key(ref: dict, kind: str) -> dict | None:
 
 
 def _given(exercise: Exercise, data) -> tuple[object, str]:
-    """The answer to a keyed problem from the request, and an error if it is
-    not one: a choice is one of the options' labels, true/false marks every
-    statement, a short answer is some text."""
     ref = exercise.reference or {}
     kind = problems.answer_kind(exercise)
     answer = data.get('answer')
@@ -132,8 +121,6 @@ class _Generating(APIView):
 
 
 class SetView(APIView):
-    """PATCH {title} → the set renamed; an empty title gives back the
-    default name the list shows."""
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, key):
@@ -145,10 +132,6 @@ class SetView(APIView):
 
 
 class PaperView(_Generating):
-    """POST {title, questions} (as read by read-photo) → the paper as a mock
-    test to sit at once, marked by its own key (services/papers.py), with
-    the labels of any question left out: {..the sitting.., "dropped": [...]}."""
-
     def post(self, request):
         from quizzes.models import MockTest
         from quizzes.serializers import MockTestSerializer
@@ -163,8 +146,6 @@ class PaperView(_Generating):
 
 
 class RemoveView(APIView):
-    """POST {ids} → those problems of yours gone, with their attempts: a
-    whole set at once, rather than one problem at a time (2026-11-26)."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -176,8 +157,6 @@ class RemoveView(APIView):
 
 
 class ExerciseListView(APIView):
-    """GET ?notebook=&source= → the student's problems, oldest first;
-    ?own=1 → only the problems they brought themselves."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -193,8 +172,6 @@ class ExerciseListView(APIView):
 
 
 class GenerateView(_Generating):
-    """POST {source_id} → three problems written from that document."""
-
     def post(self, request):
         source = get_object_or_404(Source, pk=request.data.get('source_id'),
                                    notebook__in=notebooks_for(request.user))
@@ -206,9 +183,6 @@ class GenerateView(_Generating):
 
 
 class OwnProblemView(_Generating):
-    """POST {text} → the student's own problem, with a rubric. It belongs to
-    no notebook: it is graded from general knowledge, not a document."""
-
     def post(self, request):
         text = str(request.data.get('text') or '').strip()[:problems.MAX_OWN_CHARS]
         if len(text) < problems.MIN_OWN_CHARS:
@@ -223,13 +197,6 @@ class OwnProblemView(_Generating):
 
 
 class OwnSetView(_Generating):
-    """POST {texts: [...], figures: [[data URL | null, ...], ...], title} →
-    several of the student's own problems, picked together from one photo or
-    file, as one set: {results, skipped}. figures[i] are problem i's, as
-    read; title names the set (the file's name); answers[i] is problem i's
-    answer from a Word file's key table, or null; hints[i] the key as the
-    model read it from a picture, which may be misread, or null."""
-
     def post(self, request):
         raw = request.data.get('texts')
         texts = [str(t or '').strip() for t in raw] if isinstance(raw, list) else []
@@ -238,8 +205,6 @@ class OwnSetView(_Generating):
                             status=400)
         if any(len(t) < problems.MIN_OWN_CHARS for t in texts):
             return Response({'detail': _('Write out the whole problem, with everything it gives.')}, status=400)
-        # Each problem's figures as read (figures.cut), checked again: they
-        # come back from the browser.
         given = request.data.get('figures') if isinstance(request.data.get('figures'), list) else []
         cut = [[figures.clean(f) for f in (g if isinstance(g, list) else [])][:figures.MAX_PER_QUESTION]
                for g in given[:len(texts)]]
@@ -258,9 +223,6 @@ class OwnSetView(_Generating):
 
 
 class ReadPhotoView(_Generating):
-    """POST multipart {image} → {questions: [{label, instruction, text}]}: the
-    photographed questions as text, for the student to pick one and check it
-    before creating it. The photo is not kept."""
     parser_classes = [MultiPartParser]
 
     def post(self, request):
@@ -287,12 +249,10 @@ class ExerciseDetailView(APIView):
     def get(self, request, pk):
         exercise = _mine(request, pk)
         if (exercise.reference or {}).get('pending'):
-            # A missed question from a paper whose solution the background
-            # run has not written yet (services/papers.py): write it now.
             from .services.papers import fill_pending
             try:
                 fill_pending([exercise.id])
-            except Exception:  # noqa: BLE001 - shown without it, tried again next time
+            except Exception:  # noqa: BLE001
                 pass
             exercise.refresh_from_db()
         return Response(detail(exercise))
@@ -303,13 +263,7 @@ class ExerciseDetailView(APIView):
 
 
 class SubmitView(_Generating):
-    """POST {text} (or {steps}) → the attempt graded against the rubric; for
-    a choice, true/false or short problem, {answer} or {text} checked against
-    its key."""
-
     def get_throttles(self):
-        # A keyed answer costs no model request, so it does not count
-        # towards the allowance for AI work.
         mine = Exercise.objects.filter(pk=self.kwargs.get('pk'), user=self.request.user).first()
         if mine is not None and problems.answer_kind(mine) in problems.KEYED_KINDS:
             return []
@@ -336,8 +290,6 @@ class SubmitView(_Generating):
 
 
 class HintView(_Generating):
-    """POST {text} (or {steps}) → one guiding question for where the student is stuck."""
-
     def post(self, request, pk):
         exercise = _mine(request, pk)
         steps, text = answer_from(request.data)
@@ -349,7 +301,6 @@ class HintView(_Generating):
 
 
 class RevealView(APIView):
-    """POST → the model solution, once enough submits have failed."""
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
@@ -364,7 +315,6 @@ class RevealView(APIView):
 
 
 class MistakesView(APIView):
-    """GET → errors made in practice, by notebook and error type."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

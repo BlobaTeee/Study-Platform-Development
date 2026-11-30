@@ -624,6 +624,7 @@
     "status_new": "Chưa làm",
     "status_started": "Đang làm",
     "status_mastered": "Đã nắm vững",
+    "status_done": "Đã xong",
     "status_revisit": "Làm lại sau",
     "dueAgain": "Đến lúc làm lại",
     "renameSet": "Đổi tên bộ đề",

@@ -116,6 +116,19 @@ test('problems picked from one file are one row, where the first of them stands'
   assert.ok(set.started && !set.due)
 })
 
+test('a problem solved after a miss counts as done, one that fell due does not', () => {
+  const p = (id: number, status: string, solved: boolean, due = false) => ({
+    id, status, solved, due, attempted: false, notebook_id: null, notebook_title: '', origin: 'own' as const,
+    set_key: 'a', set_title: 'Đề Lý 12',
+  })
+  const [set] = practiceRows([p(303, 'mastered', true), p(304, 'revisit', true)])
+  assert.ok(set.kind === 'set')
+  assert.equal(set.done, 2)
+  assert.equal(set.mastered, 1)
+  const [later] = practiceRows([p(303, 'mastered', true), p(304, 'revisit', false, true)])
+  assert.ok(later.kind === 'set' && later.done === 1 && later.due)
+})
+
 test('problems written from one document are one row too, named for the document', () => {
   const d = (id: number, source_id: number, status = 'new') => ({
     id, status, due: false, attempted: false, notebook_id: 32, notebook_title: 'Biology', origin: 'document' as const,
